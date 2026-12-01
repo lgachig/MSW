@@ -116,3 +116,4 @@ Una vez en la aplicación:
    - Guarda los cambios y vuelve a Modo Ensayo para verificar que la letra asignada se muestre completa y sin secciones en blanco.
 
 - 2026-11-30 21:03: Estado: En verificación -> Listo para prueba de Luis
+- 2026-11-30 21:18: Estado: Listo para prueba de Luis -> Hecho
