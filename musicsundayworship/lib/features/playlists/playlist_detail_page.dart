@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/playlist_repository.dart';
 import '../../data/song_repository.dart';
+import '../../music_engine/music_engine.dart';
 import '../songs/song_detail_page.dart';
 import 'playlist_dialogs.dart';
+import 'playlist_setlist_page.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
   const PlaylistDetailPage({
@@ -22,13 +24,21 @@ class PlaylistDetailPage extends ConsumerStatefulWidget {
 
 class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   ServicePlaylist? _playlist;
+  PreparedServicePlaylist? _prepared;
   bool _loading = true;
   String? _error;
+
+  void _setPlaylistState(ServicePlaylist? playlist) {
+    _playlist = playlist;
+    _prepared = playlist == null
+        ? null
+        : PreparedServicePlaylist.fromPlaylist(playlist);
+  }
 
   @override
   void initState() {
     super.initState();
-    _playlist = widget.initialPlaylist;
+    _setPlaylistState(widget.initialPlaylist);
     _loading = widget.initialPlaylist == null;
     _reload();
   }
@@ -40,7 +50,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           .read(widget.playlistId);
       if (!mounted) return;
       setState(() {
-        _playlist = loaded;
+        _setPlaylistState(loaded);
         _loading = false;
         _error = loaded == null ? 'Playlist no encontrada' : null;
       });
@@ -59,10 +69,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         updated.items[i].copyWith(position: i),
     ];
     final toSave = updated.copyWith(items: normalizedItems);
-    setState(() => _playlist = toSave);
+    setState(() => _setPlaylistState(toSave));
     final saved = await ref.read(playlistRepositoryProvider).update(toSave);
     if (!mounted) return;
-    setState(() => _playlist = saved);
+    setState(() => _setPlaylistState(saved));
   }
 
   Future<void> _editMetadata() async {
@@ -279,6 +289,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       return Center(child: Text(_error ?? 'Playlist no encontrada'));
     }
 
+    final prepared =
+        _prepared ?? PreparedServicePlaylist.fromPlaylist(playlist);
+
     return Column(
       children: [
         Padding(
@@ -286,36 +299,69 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.event, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Servicio: ${formatServiceDate(playlist.serviceDate)}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                  Row(
+                    children: [
+                      const Icon(Icons.event, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Servicio: ${formatServiceDate(playlist.serviceDate)}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            if (playlist.notes != null &&
+                                playlist.notes!.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  playlist.notes!,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                          ],
                         ),
-                        if (playlist.notes != null &&
-                            playlist.notes!.trim().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              playlist.notes!,
-                              style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Chip(
+                        label: Text(
+                          '${playlist.items.length} '
+                          '${playlist.items.length == 1 ? 'canción' : 'canciones'}',
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (playlist.items.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            prepared.transposedCount > 0
+                                ? '${prepared.transposedCount} '
+                                      '${prepared.transposedCount == 1 ? 'canción transpuesta' : 'canciones transpuestas'} '
+                                      'al abrir'
+                                : 'Todas las canciones en su tono original',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        FilledButton.tonalIcon(
+                          key: const Key('open-transposed-setlist'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  PlaylistSetlistPage(prepared: prepared),
                             ),
                           ),
+                          icon: const Icon(Icons.play_lesson, size: 18),
+                          label: const Text('Ver repertorio transpuesto'),
+                        ),
                       ],
                     ),
-                  ),
-                  Chip(
-                    label: Text(
-                      '${playlist.items.length} '
-                      '${playlist.items.length == 1 ? 'canción' : 'canciones'}',
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -336,15 +382,18 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               : ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                   buildDefaultDragHandles: false,
-                  itemCount: playlist.items.length,
+                  itemCount: prepared.entries.length,
                   onReorderItem: _onReorderItem,
                   itemBuilder: (context, index) {
-                    final item = playlist.items[index];
+                    final entry = prepared.entries[index];
+                    final item = entry.item;
                     final song = item.song;
-                    final effectiveKey = item.effectiveKey;
-                    final hasCustomKey = item.assignedKey != null &&
-                        item.assignedKey!.trim().isNotEmpty &&
-                        item.assignedKey != song?.originalKey;
+                    final effectiveKey = entry.churchKey;
+                    final diff = entry.semitoneDifference;
+                    final hasCustomKey = (diff ?? 0) != 0;
+                    final diffLabel = diff == null
+                        ? null
+                        : Transposer.formatSemitoneDifference(diff);
 
                     return Card(
                       key: ValueKey(item.id ?? 'pos_${index}_${item.songId}'),
@@ -373,10 +422,29 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                           song?.title ?? 'Canción #${item.songId}',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        subtitle: Text(
-                          song?.originalKey != null
-                              ? 'Original: ${song!.originalKey}'
-                              : (song?.author ?? 'Sin tono original'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.originalKey != null
+                                  ? 'Original: ${entry.originalKey} · Iglesia: ${effectiveKey ?? '—'}'
+                                  : (song?.author ?? 'Sin tono original'),
+                            ),
+                            if (diffLabel != null)
+                              Text(
+                                diffLabel,
+                                key: Key('item-semitone-diff-$index'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: hasCustomKey
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: hasCustomKey
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context).hintColor,
+                                ),
+                              ),
+                          ],
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

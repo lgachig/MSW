@@ -37,58 +37,12 @@ List<SongSection> transposeArrangementSections(
   String? fromKey,
   String? toKey,
   int? semitones,
-}) {
-  final targetRoot = toKey == null
-      ? null
-      : (Chord.parse(toKey.trim())?.root ?? NoteName.parse(toKey.trim()));
-  final targetMusicKey = targetRoot == null ? null : MusicKey(targetRoot);
-
-  int delta = semitones ?? 0;
-  if (semitones == null && fromKey != null && targetMusicKey != null) {
-    final sourceRoot =
-        Chord.parse(fromKey.trim())?.root ?? NoteName.parse(fromKey.trim());
-    if (sourceRoot != null) {
-      delta = MusicKey(sourceRoot).semitonesTo(targetMusicKey);
-    }
-  }
-
-  final normalizedDelta = (delta % 12 + 12) % 12;
-  if (normalizedDelta == 0 && targetMusicKey == null) {
-    return sections;
-  }
-
-  return sections
-      .map(
-        (section) => SongSection(
-          name: section.name,
-          position: section.position,
-          lines: section.lines
-              .map(
-                (line) => SongLine(
-                  content: line.content,
-                  position: line.position,
-                  chords: line.chords
-                      .map((placement) {
-                        final parsed = Chord.parse(placement.chord);
-                        if (parsed == null) return placement;
-                        final transposed = Transposer.transpose(
-                          parsed,
-                          normalizedDelta,
-                          targetKey: targetMusicKey,
-                        );
-                        return ChordPlacementData(
-                          chord: transposed.toAmerican().toString(),
-                          position: placement.position,
-                        );
-                      })
-                      .toList(growable: false),
-                ),
-              )
-              .toList(growable: false),
-        ),
-      )
-      .toList(growable: false);
-}
+}) => transposeSongSections(
+  sections,
+  fromKey: fromKey,
+  toKey: toKey,
+  semitones: semitones,
+);
 
 /// Applies the order and repetitions of [structure] onto [availableSections].
 List<SongSection> applyStructureToSections(

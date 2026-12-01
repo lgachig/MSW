@@ -211,4 +211,67 @@ void main() {
 
     await sub.cancel();
   });
+
+  test('MSW-41: PreparedServicePlaylist transposes all songs on load and computes semitone diff', () async {
+    final specs = [
+      (title: 'Canción 1', orig: 'C', church: 'D', expectedDiff: 2, expectedChord: 'D'),
+      (title: 'Canción 2', orig: 'G', church: 'F', expectedDiff: -2, expectedChord: 'F'),
+      (title: 'Canción 3', orig: 'E', church: 'G', expectedDiff: 3, expectedChord: 'G'),
+      (title: 'Canción 4', orig: 'A', church: 'Ab', expectedDiff: -1, expectedChord: 'Ab'),
+      (title: 'Canción 5', orig: 'D', church: 'D', expectedDiff: 0, expectedChord: 'D'),
+    ];
+
+    final items = <PlaylistSongItem>[];
+    for (var i = 0; i < specs.length; i++) {
+      final s = specs[i];
+      final createdSong = await songRepository.create(
+        SongDocument(
+          title: s.title,
+          originalKey: s.orig,
+          sections: [
+            SongSection(
+              name: 'Verso 1',
+              lines: [
+                SongLine(
+                  content: 'Letra ${s.title}',
+                  chords: [ChordPlacementData(chord: s.orig, position: 0)],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      items.add(
+        PlaylistSongItem(
+          songId: createdSong.id!,
+          position: i,
+          assignedKey: s.church,
+        ),
+      );
+    }
+
+    final playlist = await playlistRepository.create(
+      ServicePlaylist(
+        name: 'Domingo 5 Canciones',
+        serviceDate: DateTime(2026, 12, 13, 12),
+        items: items,
+      ),
+    );
+
+    final loaded = await playlistRepository.read(playlist.id!);
+    final prepared = PreparedServicePlaylist.fromPlaylist(loaded!);
+
+    expect(prepared.entries.length, 5);
+    expect(prepared.transposedCount, 4);
+    for (var i = 0; i < specs.length; i++) {
+      final entry = prepared.entries[i];
+      expect(entry.originalKey, specs[i].orig);
+      expect(entry.churchKey, specs[i].church);
+      expect(entry.semitoneDifference, specs[i].expectedDiff);
+      expect(
+        entry.transposedSong!.sections.single.lines.single.chords.single.chord,
+        specs[i].expectedChord,
+      );
+    }
+  });
 }

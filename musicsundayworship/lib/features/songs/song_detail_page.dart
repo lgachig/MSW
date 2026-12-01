@@ -260,6 +260,13 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
                       'Tono actual: $_currentKey',
                       key: const Key('current-key'),
                     ),
+                    if ((widget.initialTargetKey != null &&
+                            widget.initialTargetKey!.trim().isNotEmpty) ||
+                        _semitones != 0)
+                      Text(
+                        'Diferencia: ${Transposer.formatSemitoneDifference(_semitones > 6 ? _semitones - 12 : _semitones)}',
+                        key: const Key('semitone-difference'),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -423,10 +430,24 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
   );
 
   Future<void> _openRehearsalMode() async {
+    final rehearsalSong = _semitones == 0 && _selectedArrangement == null
+        ? _currentSong
+        : _currentSong.copyWith(
+            originalKey: _currentKey == '—'
+                ? _currentSong.originalKey
+                : _currentKey,
+            sections: _semitones == 0
+                ? _sections
+                : transposeSongSections(
+                    _sections,
+                    semitones: _semitones,
+                    toKey: _targetKey?.toString(),
+                  ),
+          );
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RehearsalPage(
-          song: _currentSong,
+          song: rehearsalSong,
           structure: _selectedStructure,
         ),
       ),
