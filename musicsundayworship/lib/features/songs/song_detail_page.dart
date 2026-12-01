@@ -10,9 +10,14 @@ import 'arrangement_editor_page.dart';
 import 'song_photo_page.dart';
 
 class SongDetailPage extends ConsumerStatefulWidget {
-  const SongDetailPage({super.key, required this.song});
+  const SongDetailPage({
+    super.key,
+    required this.song,
+    this.initialTargetKey,
+  });
 
   final SongDocument song;
+  final String? initialTargetKey;
 
   @override
   ConsumerState<SongDetailPage> createState() => _SongDetailPageState();
@@ -32,8 +37,25 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
   void initState() {
     super.initState();
     _currentSong = widget.song;
+    _applyInitialTargetKey();
     _loadArrangements();
     _loadStructures();
+  }
+
+  void _applyInitialTargetKey() {
+    final raw = widget.initialTargetKey?.trim();
+    if (raw == null || raw.isEmpty) return;
+    final parsedChord = Chord.parse(raw);
+    final root = parsedChord?.root ?? NoteName.parse(raw);
+    final source = _sourceKey;
+    if (root == null || source == null) return;
+    final parsedKey = MusicKey(root);
+    final matched = _targetKeys.firstWhere(
+      (k) => k == parsedKey,
+      orElse: () => _targetKeys.firstWhere((k) => k.semitone == parsedKey.semitone),
+    );
+    _targetKey = matched;
+    _semitones = source.semitonesTo(matched);
   }
 
   @override
@@ -170,6 +192,12 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
                   runSpacing: 8,
                   children: [
                     Text('Tono original: $_originalKey'),
+                    if (widget.initialTargetKey != null &&
+                        widget.initialTargetKey!.trim().isNotEmpty)
+                      Text(
+                        'Tono playlist: ${widget.initialTargetKey}',
+                        key: const Key('playlist-assigned-key'),
+                      ),
                     Text(
                       'Tono actual: $_currentKey',
                       key: const Key('current-key'),
