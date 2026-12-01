@@ -28,11 +28,13 @@ class RehearsalPage extends StatefulWidget {
     required this.song,
     this.structure,
     this.controller,
+    this.plan,
   });
 
   final SongDocument song;
   final SongStructure? structure;
   final RehearsalFlowController? controller;
+  final RehearsalSongPlan? plan;
 
   @override
   State<RehearsalPage> createState() => _RehearsalPageState();
@@ -57,10 +59,12 @@ class _RehearsalPageState extends State<RehearsalPage> {
       _controller = widget.controller!;
       _ownsController = false;
     } else {
-      final plan = RehearsalSongPlan.fromSong(
-        song: widget.song,
-        structure: widget.structure,
-      );
+      final plan =
+          widget.plan ??
+          RehearsalSongPlan.fromSong(
+            song: widget.song,
+            structure: widget.structure,
+          );
       _controller = RehearsalFlowController(plan: plan);
       _ownsController = true;
     }
