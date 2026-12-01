@@ -138,17 +138,13 @@ class DriftPlaylistRepository implements PlaylistRepository {
   }
 
   @override
-  Stream<List<ServicePlaylist>> watchAll() async* {
-    yield await readAll();
-    await for (final _ in database.tableUpdates(
-      TableUpdateQuery.onAllTables([
-        database.playlists,
-        database.playlistItems,
-        database.songs,
-      ]),
-    )) {
-      yield await readAll();
-    }
+  Stream<List<ServicePlaylist>> watchAll() {
+    return (database.select(database.playlists)..orderBy([
+          (table) => OrderingTerm.desc(table.serviceDate),
+          (table) => OrderingTerm.desc(table.id),
+        ]))
+        .watch()
+        .asyncMap((rows) => Future.wait(rows.map(_assemble)));
   }
 
   @override
