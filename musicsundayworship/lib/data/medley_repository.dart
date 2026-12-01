@@ -145,22 +145,18 @@ RehearsalSongPlan compileMedleyToRehearsalPlan(
     final toKey = segment.effectiveKey;
 
     final rawSections = song?.sections ?? const <SongSection>[];
-    final chosenSections = segment.selectedSectionNames.isEmpty
-        ? rawSections
-        : _selectSections(rawSections, segment.selectedSectionNames);
-
-    final transposedSections = transposeSongSections(
-      chosenSections,
+    final allTransposed = transposeSongSections(
+      rawSections,
       fromKey: fromKey,
       toKey: toKey,
     );
+    final steps = segment.resolvedSteps;
 
-    if (transposedSections.isEmpty) {
+    if (allTransposed.isEmpty && steps.isEmpty) {
       sections.add(
         RehearsalSection(
           id: 'medley_${segIdx}_empty',
-          name:
-              '${segment.songTitle}${toKey != null ? ' ($toKey)' : ''}',
+          name: '${segment.songTitle}${toKey != null ? ' ($toKey)' : ''}',
           type: SectionType.verso,
           bars: 4,
           lines: [
@@ -173,9 +169,34 @@ RehearsalSongPlan compileMedleyToRehearsalPlan(
           ],
         ),
       );
+    } else if (steps.isNotEmpty) {
+      for (var stepIdx = 0; stepIdx < steps.length; stepIdx++) {
+        final step = steps[stepIdx];
+        final matched = _findSectionByName(allTransposed, step.name);
+        final type = SectionType.fromString(matched?.name ?? step.name);
+        final lines = (matched != null && matched.lines.isNotEmpty)
+            ? matched.lines
+            : [SongLine(content: '[${step.name} - Instrumental]')];
+        final bars = _estimateSectionBars(lines, type);
+        final reps = step.repeatCount.clamp(1, 16);
+        for (var rep = 1; rep <= reps; rep++) {
+          sections.add(
+            RehearsalSection(
+              id: 'medley_${segIdx}_step_${stepIdx}_$rep',
+              name:
+                  '${segment.songTitle} · ${step.name}${toKey != null ? ' ($toKey)' : ''}',
+              type: type,
+              bars: bars,
+              lines: lines,
+              iterationIndex: rep,
+              totalIterations: reps,
+            ),
+          );
+        }
+      }
     } else {
-      for (var secIdx = 0; secIdx < transposedSections.length; secIdx++) {
-        final sec = transposedSections[secIdx];
+      for (var secIdx = 0; secIdx < allTransposed.length; secIdx++) {
+        final sec = allTransposed[secIdx];
         final type = SectionType.fromString(sec.name);
         final lines = sec.lines.isNotEmpty
             ? sec.lines
@@ -235,24 +256,25 @@ RehearsalSongPlan compileMedleyToRehearsalPlan(
   );
 }
 
-List<SongSection> _selectSections(
+SongSection? _findSectionByName(
   List<SongSection> available,
-  List<String> selectedNames,
+  String wantedName,
 ) {
-  final selected = <SongSection>[];
-  final usedIndices = <int>{};
-  for (final wanted in selectedNames) {
-    final normalizedWanted = wanted.trim().toLowerCase();
-    for (var i = 0; i < available.length; i++) {
-      if (usedIndices.contains(i)) continue;
-      if (available[i].name.trim().toLowerCase() == normalizedWanted) {
-        selected.add(available[i]);
-        usedIndices.add(i);
-        break;
-      }
+  final normalizedWanted = wantedName.trim().toLowerCase();
+  for (final sec in available) {
+    if (sec.name.trim().toLowerCase() == normalizedWanted) return sec;
+  }
+  for (final sec in available) {
+    final lower = sec.name.trim().toLowerCase();
+    if (lower.contains(normalizedWanted) || normalizedWanted.contains(lower)) {
+      return sec;
     }
   }
-  return selected.isNotEmpty ? selected : available;
+  final wantedType = SectionType.fromString(wantedName);
+  for (final sec in available) {
+    if (SectionType.fromString(sec.name) == wantedType) return sec;
+  }
+  return null;
 }
 
 int _estimateSectionBars(List<SongLine> lines, SectionType type) {

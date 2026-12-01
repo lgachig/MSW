@@ -72,3 +72,4 @@ flutter run
 5. Guarda el medley (`ícono guardar`) o toca **Ensayar medley** (`ícono play verde`) arriba a la derecha.
 6. En **Modo Ensayo**, presiona **Play** y comprueba que recorre las secciones elegidas de las 3 canciones, mostrando los **puentes de transición** y los acordes **ya transpuestos en cada cambio de tono**.
 - 2026-11-30 22:59: Estado: En verificación -> Listo para prueba de Luis
+- 2026-11-30 23:12: Ampliación solicitada por Luis: soporte de estructura interna por segmento en el medley (ordenar secciones, repetir secciones x2/x3 y botón para volver a repetir una canción que ya sonó más adelante en el medley). flutter analyze sin errores y 251/251 pruebas pasan.

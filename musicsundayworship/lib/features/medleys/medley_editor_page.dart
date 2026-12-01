@@ -171,6 +171,24 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
     setState(() => _segments.removeAt(index));
   }
 
+  void _repeatSegment(int index) {
+    final source = _segments[index];
+    final currentEndKey = _segments.last.effectiveKey;
+    setState(() {
+      _segments.add(
+        MedleySegment(
+          id: 'seg_${++_idSeed}',
+          songId: source.songId,
+          songTitle: source.songTitle,
+          originalKey: source.originalKey,
+          targetKey: currentEndKey ?? source.targetKey,
+          selectedSectionNames: List<String>.from(source.selectedSectionNames),
+          sectionSteps: List<MedleySectionStep>.from(source.sectionSteps),
+        ),
+      );
+    });
+  }
+
   Future<void> _save() async {
     if (_segments.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -355,10 +373,12 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
                             final shiftLabel = shift == null
                                 ? null
                                 : Transposer.formatSemitoneDifference(shift);
-                            final sectionsSummary =
-                                seg.selectedSectionNames.isEmpty
+                            final resolvedSteps = seg.resolvedSteps;
+                            final sectionsSummary = resolvedSteps.isEmpty
                                 ? 'Todas las secciones'
-                                : seg.selectedSectionNames.join(', ');
+                                : resolvedSteps
+                                      .map((s) => s.displayLabel)
+                                      .join(' → ');
                             final hasNext = index + 1 < _segments.length;
 
                             return Column(
@@ -418,13 +438,24 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
                                             IconButton(
                                               key: Key('edit-segment-$index'),
                                               tooltip:
-                                                  'Editar secciones y tono',
+                                                  'Editar estructura y tono',
                                               icon: const Icon(
                                                 Icons.tune,
                                                 size: 18,
                                               ),
                                               onPressed: () =>
                                                   _editSegment(index),
+                                            ),
+                                            IconButton(
+                                              key: Key('repeat-segment-$index'),
+                                              tooltip:
+                                                  'Volver a agregar esta canción',
+                                              icon: const Icon(
+                                                Icons.repeat,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _repeatSegment(index),
                                             ),
                                             IconButton(
                                               key: Key('remove-segment-$index'),
@@ -571,7 +602,7 @@ class _SegmentConfigSheet extends StatefulWidget {
 class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
   late SongDocument _selectedSong;
   late String? _targetKey;
-  late Set<String> _selectedSections;
+  late List<MedleySectionStep> _steps;
 
   @override
   void initState() {
@@ -584,17 +615,46 @@ class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
         widget.initialSegment?.targetKey ??
         widget.suggestedTargetKey ??
         _selectedSong.originalKey;
-    _initSectionsForSong(_selectedSong, widget.initialSegment);
+    _initStepsForSong(_selectedSong, widget.initialSegment);
   }
 
-  void _initSectionsForSong(SongDocument song, MedleySegment? existing) {
+  void _initStepsForSong(SongDocument song, MedleySegment? existing) {
     if (existing != null &&
         existing.songId == song.id &&
-        existing.selectedSectionNames.isNotEmpty) {
-      _selectedSections = Set<String>.from(existing.selectedSectionNames);
+        existing.resolvedSteps.isNotEmpty) {
+      _steps = List<MedleySectionStep>.from(existing.resolvedSteps);
     } else {
-      _selectedSections = song.sections.map((s) => s.name).toSet();
+      _steps = [
+        for (final s in song.sections)
+          MedleySectionStep(name: s.name, repeatCount: 1),
+      ];
     }
+  }
+
+  void _addStep(String sectionName) {
+    setState(() {
+      _steps.add(MedleySectionStep(name: sectionName, repeatCount: 1));
+    });
+  }
+
+  void _moveStep(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _steps.length) return;
+    setState(() {
+      final moved = _steps.removeAt(index);
+      _steps.insert(target, moved);
+    });
+  }
+
+  void _changeStepRepeat(int index, int delta) {
+    setState(() {
+      final next = (_steps[index].repeatCount + delta).clamp(1, 16);
+      _steps[index] = _steps[index].copyWith(repeatCount: next);
+    });
+  }
+
+  void _removeStep(int index) {
+    setState(() => _steps.removeAt(index));
   }
 
   @override
@@ -615,106 +675,195 @@ class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
           top: 16,
           bottom: MediaQuery.of(context).viewInsets.bottom + 16,
         ),
-        child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                widget.initialSegment == null
-                    ? 'Agregar canción al medley'
-                    : 'Configurar segmento',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 12),
-              if (!widget.lockSongSelection)
-                DropdownButtonFormField<int>(
-                  key: const Key('segment-song-dropdown'),
-                  initialValue: _selectedSong.id,
-                  decoration: const InputDecoration(
-                    labelText: 'Canción',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final song in widget.songs)
-                      if (song.id != null)
-                        DropdownMenuItem(
-                          value: song.id,
-                          child: Text(
-                            '${song.title} (${song.originalKey ?? '—'})',
-                          ),
-                        ),
-                  ],
-                  onChanged: (songId) {
-                    if (songId == null) return;
-                    final song = widget.songs.firstWhere((s) => s.id == songId);
-                    setState(() {
-                      _selectedSong = song;
-                      _targetKey =
-                          widget.suggestedTargetKey ?? song.originalKey;
-                      _initSectionsForSong(song, null);
-                    });
-                  },
-                ),
-              const SizedBox(height: 12),
-              Text(
-                'Tonalidad en el medley'
-                '${diff != null ? ' (${Transposer.formatSemitoneDifference(diff)})' : ''}:',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final keyOpt in playlistKeyOptions)
-                    ChoiceChip(
-                      key: Key('segment-key-$keyOpt'),
-                      label: Text(keyOpt),
-                      selected: _targetKey == keyOpt,
-                      onSelected: (_) => setState(() => _targetKey = keyOpt),
-                    ),
-                ],
-              ),
-              if (availableSectionNames.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Secciones a incluir:',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final secName in availableSectionNames)
-                      FilterChip(
-                        key: Key('segment-section-$secName'),
-                        label: Text(secName),
-                        selected: _selectedSections.contains(secName),
-                        onSelected: (checked) {
-                          setState(() {
-                            if (checked) {
-                              _selectedSections.add(secName);
-                            } else {
-                              _selectedSections.remove(secName);
-                            }
-                          });
-                        },
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        widget.initialSegment == null
+                            ? 'Agregar canción al medley'
+                            : 'Estructura y tono del segmento',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                  ],
+                      const SizedBox(height: 12),
+                      if (!widget.lockSongSelection)
+                        DropdownButtonFormField<int>(
+                          key: const Key('segment-song-dropdown'),
+                          initialValue: _selectedSong.id,
+                          decoration: const InputDecoration(
+                            labelText: 'Canción',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: [
+                            for (final song in widget.songs)
+                              if (song.id != null)
+                                DropdownMenuItem(
+                                  value: song.id,
+                                  child: Text(
+                                    '${song.title} (${song.originalKey ?? '—'})',
+                                  ),
+                                ),
+                          ],
+                          onChanged: (songId) {
+                            if (songId == null) return;
+                            final song = widget.songs.firstWhere(
+                              (s) => s.id == songId,
+                            );
+                            setState(() {
+                              _selectedSong = song;
+                              _targetKey =
+                                  widget.suggestedTargetKey ?? song.originalKey;
+                              _initStepsForSong(song, null);
+                            });
+                          },
+                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Tonalidad en el medley'
+                        '${diff != null ? ' (${Transposer.formatSemitoneDifference(diff)})' : ''}:',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final keyOpt in playlistKeyOptions)
+                            ChoiceChip(
+                              key: Key('segment-key-$keyOpt'),
+                              label: Text(keyOpt),
+                              selected: _targetKey == keyOpt,
+                              onSelected: (_) =>
+                                  setState(() => _targetKey = keyOpt),
+                            ),
+                        ],
+                      ),
+                      if (availableSectionNames.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Agregar sección a la estructura:',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final secName in availableSectionNames)
+                              ActionChip(
+                                key: Key('add-segment-section-$secName'),
+                                avatar: const Icon(Icons.add, size: 16),
+                                label: Text(secName),
+                                onPressed: () => _addStep(secName),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Orden y repeticiones en el medley:',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        if (_steps.isEmpty)
+                          const Text(
+                            'Sin secciones seleccionadas (se usará toda la canción 1x).',
+                            style: TextStyle(fontSize: 12),
+                          )
+                        else
+                          for (var i = 0; i < _steps.length; i++)
+                            Card(
+                              key: Key('segment-step-$i'),
+                              margin: const EdgeInsets.only(bottom: 6),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${i + 1}. ${_steps[i].name}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: Key('step-dec-$i'),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.remove, size: 16),
+                                      onPressed: _steps[i].repeatCount > 1
+                                          ? () => _changeStepRepeat(i, -1)
+                                          : null,
+                                    ),
+                                    Text(
+                                      '${_steps[i].repeatCount}x',
+                                      key: Key('step-repeat-$i'),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: Key('step-inc-$i'),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.add, size: 16),
+                                      onPressed: () => _changeStepRepeat(i, 1),
+                                    ),
+                                    IconButton(
+                                      key: Key('step-up-$i'),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.arrow_upward,
+                                        size: 16,
+                                      ),
+                                      onPressed: i > 0
+                                          ? () => _moveStep(i, -1)
+                                          : null,
+                                    ),
+                                    IconButton(
+                                      key: Key('step-down-$i'),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.arrow_downward,
+                                        size: 16,
+                                      ),
+                                      onPressed: i + 1 < _steps.length
+                                          ? () => _moveStep(i, 1)
+                                          : null,
+                                    ),
+                                    IconButton(
+                                      key: Key('step-remove-$i'),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.close, size: 16),
+                                      onPressed: () => _removeStep(i),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                      ],
+                    ],
+                  ),
                 ),
-              ],
-              const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 12),
               FilledButton(
                 key: const Key('confirm-segment-button'),
                 onPressed: _selectedSong.id == null
                     ? null
                     : () {
-                        final orderedSelection = [
-                          for (final name in availableSectionNames)
-                            if (_selectedSections.contains(name)) name,
-                        ];
+                        final names = _steps.map((s) => s.name).toList();
                         Navigator.of(context).pop(
                           MedleySegment(
                             id: widget.segmentId,
@@ -722,7 +871,10 @@ class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
                             songTitle: _selectedSong.title,
                             originalKey: _selectedSong.originalKey,
                             targetKey: _targetKey,
-                            selectedSectionNames: orderedSelection,
+                            selectedSectionNames: names,
+                            sectionSteps: List<MedleySectionStep>.unmodifiable(
+                              _steps,
+                            ),
                           ),
                         );
                       },

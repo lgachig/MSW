@@ -216,11 +216,16 @@ void main() {
         'Medley 3 Canciones',
       );
 
-      // Add Song 1 (Alabaré in C)
+      // Add Song 1 (Alabaré in C) with Coro x2
       await tester.tap(find.byKey(const Key('add-medley-segment-button')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('step-inc-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('2x'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirm-segment-button')));
       await tester.pumpAndSettle();
+
+      expect(find.text('Coro (2x)'), findsOneWidget);
 
       // Add Song 2 (Grande eres Tú, select target key D)
       await tester.tap(find.byKey(const Key('add-medley-segment-button')));
@@ -255,6 +260,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Modulación C → D'), findsOneWidget);
+
+      // Repeat Song 1 at the end of the medley (bringing back an earlier song)
+      await tester.tap(find.byKey(const Key('repeat-segment-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tonos: C → D → E → E'), findsOneWidget);
 
       // Save medley
       await tester.tap(find.byKey(const Key('save-medley-button')));

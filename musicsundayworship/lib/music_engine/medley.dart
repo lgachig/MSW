@@ -94,6 +94,39 @@ class MedleyBridge {
   );
 }
 
+/// A single section step inside a medley segment with its own repetition count.
+class MedleySectionStep {
+  const MedleySectionStep({
+    required this.name,
+    this.repeatCount = 1,
+  });
+
+  final String name;
+  final int repeatCount;
+
+  String get displayLabel =>
+      repeatCount > 1 ? '$name (${repeatCount}x)' : name;
+
+  MedleySectionStep copyWith({
+    String? name,
+    int? repeatCount,
+  }) => MedleySectionStep(
+    name: name ?? this.name,
+    repeatCount: (repeatCount ?? this.repeatCount).clamp(1, 16),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'repeatCount': repeatCount,
+  };
+
+  factory MedleySectionStep.fromJson(Map<String, dynamic> json) =>
+      MedleySectionStep(
+        name: json['name'] as String? ?? 'Sección',
+        repeatCount: ((json['repeatCount'] as num?)?.toInt() ?? 1).clamp(1, 16),
+      );
+}
+
 /// One song slice inside a medley, specifying selected sections, target key,
 /// and an optional musical bridge to transition into the next segment.
 class MedleySegment {
@@ -104,6 +137,7 @@ class MedleySegment {
     this.originalKey,
     this.targetKey,
     this.selectedSectionNames = const [],
+    this.sectionSteps = const [],
     this.bridgeAfter,
   });
 
@@ -116,8 +150,20 @@ class MedleySegment {
   /// Specific section names selected from the song (empty = include all sections).
   final List<String> selectedSectionNames;
 
+  /// Ordered section structure for this segment, including repetitions per section.
+  final List<MedleySectionStep> sectionSteps;
+
   /// Optional transition bridge played after this segment before the next one.
   final MedleyBridge? bridgeAfter;
+
+  /// Ordered steps resolved from [sectionSteps] or fallback [selectedSectionNames].
+  List<MedleySectionStep> get resolvedSteps {
+    if (sectionSteps.isNotEmpty) return sectionSteps;
+    return [
+      for (final name in selectedSectionNames)
+        MedleySectionStep(name: name, repeatCount: 1),
+    ];
+  }
 
   String? get effectiveKey =>
       (targetKey != null && targetKey!.trim().isNotEmpty)
@@ -147,6 +193,7 @@ class MedleySegment {
     String? targetKey,
     bool clearTargetKey = false,
     List<String>? selectedSectionNames,
+    List<MedleySectionStep>? sectionSteps,
     MedleyBridge? bridgeAfter,
     bool clearBridgeAfter = false,
   }) => MedleySegment(
@@ -156,6 +203,7 @@ class MedleySegment {
     originalKey: originalKey ?? this.originalKey,
     targetKey: clearTargetKey ? null : (targetKey ?? this.targetKey),
     selectedSectionNames: selectedSectionNames ?? this.selectedSectionNames,
+    sectionSteps: sectionSteps ?? this.sectionSteps,
     bridgeAfter: clearBridgeAfter ? null : (bridgeAfter ?? this.bridgeAfter),
   );
 
@@ -166,6 +214,8 @@ class MedleySegment {
     if (originalKey != null) 'originalKey': originalKey,
     if (targetKey != null) 'targetKey': targetKey,
     'selectedSectionNames': selectedSectionNames,
+    if (sectionSteps.isNotEmpty)
+      'sectionSteps': sectionSteps.map((s) => s.toJson()).toList(),
     if (bridgeAfter != null) 'bridgeAfter': bridgeAfter!.toJson(),
   };
 
@@ -178,6 +228,12 @@ class MedleySegment {
     selectedSectionNames:
         (json['selectedSectionNames'] as List<dynamic>?)
             ?.map((e) => e.toString())
+            .toList() ??
+        const [],
+    sectionSteps:
+        (json['sectionSteps'] as List<dynamic>?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(MedleySectionStep.fromJson)
             .toList() ??
         const [],
     bridgeAfter: json['bridgeAfter'] is Map<String, dynamic>

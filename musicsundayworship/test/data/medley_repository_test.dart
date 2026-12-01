@@ -199,4 +199,90 @@ void main() {
       ['E'],
     );
   });
+
+  test('compileMedleyToRehearsalPlan expands sectionSteps repeatCount and repeated songs across medley', () async {
+    final s1 = await songRepo.create(
+      const SongDocument(
+        title: 'Alabaré',
+        originalKey: 'C',
+        sections: [
+          SongSection(
+            name: 'Coro',
+            lines: [
+              SongLine(
+                content: 'Alabaré',
+                chords: [ChordPlacementData(chord: 'C', position: 0)],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final s2 = await songRepo.create(
+      const SongDocument(
+        title: 'Grande eres Tú',
+        originalKey: 'D',
+        sections: [
+          SongSection(
+            name: 'Puente',
+            lines: [
+              SongLine(
+                content: 'Grande',
+                chords: [ChordPlacementData(chord: 'D', position: 0)],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final medley = MedleyPlan(
+      name: 'Medley con Repeticiones',
+      segments: [
+        MedleySegment(
+          id: 'seg_1',
+          songId: s1.id!,
+          songTitle: s1.title,
+          originalKey: 'C',
+          targetKey: 'C',
+          sectionSteps: const [
+            MedleySectionStep(name: 'Coro', repeatCount: 2),
+          ],
+          bridgeAfter: MedleyBridge.suggestTransition('C', 'D', bars: 2),
+        ),
+        MedleySegment(
+          id: 'seg_2',
+          songId: s2.id!,
+          songTitle: s2.title,
+          originalKey: 'D',
+          targetKey: 'D',
+          sectionSteps: const [
+            MedleySectionStep(name: 'Puente', repeatCount: 1),
+          ],
+        ),
+        MedleySegment(
+          id: 'seg_3_repeat_s1',
+          songId: s1.id!,
+          songTitle: s1.title,
+          originalKey: 'C',
+          targetKey: 'D', // Alabaré returns at the end modulated up to D!
+          sectionSteps: const [
+            MedleySectionStep(name: 'Coro', repeatCount: 2),
+          ],
+        ),
+      ],
+    );
+
+    final plan = compileMedleyToRehearsalPlan(medley, {s1.id!: s1, s2.id!: s2});
+    // 2 (s1 Coro x2) + 1 (bridge) + 1 (s2 Puente) + 2 (s1 repeat Coro x2 in D) = 6
+    expect(plan.sections.length, 6);
+    expect(plan.sections[0].displayTitle, 'Alabaré · Coro (C) (1/2)');
+    expect(plan.sections[1].displayTitle, 'Alabaré · Coro (C) (2/2)');
+    expect(plan.sections[2].type, SectionType.puente);
+    expect(plan.sections[3].displayTitle, 'Grande eres Tú · Puente (D)');
+    expect(plan.sections[4].displayTitle, 'Alabaré · Coro (D) (1/2)');
+    expect(plan.sections[4].allChords.single.chord, 'D');
+    expect(plan.sections[5].displayTitle, 'Alabaré · Coro (D) (2/2)');
+    expect(plan.sections[5].allChords.single.chord, 'D');
+  });
 }
