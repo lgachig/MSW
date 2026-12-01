@@ -53,6 +53,45 @@ class Transposer {
     MusicKey targetKey,
   ) => transpose(chord, sourceKey.semitonesTo(targetKey), targetKey: targetKey);
 
+  /// Parses a key string (such as `C`, `F#m`, `Bb`, `Do`, `Solm`) into [MusicKey].
+  static MusicKey? parseKey(String? value) {
+    if (value == null) return null;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    final root = Chord.parse(trimmed)?.root ?? NoteName.parse(trimmed);
+    return root == null ? null : MusicKey(root);
+  }
+
+  /// Shortest signed semitone shift from [from] to [to] in `[-5, 6]`.
+  static int signedSemitones(MusicKey from, MusicKey to) {
+    final diff = (to.semitone - from.semitone) % 12;
+    return diff > 6 ? diff - 12 : diff;
+  }
+
+  /// Signed semitone difference between [originalKey] and [churchKey],
+  /// or `null` if either key cannot be parsed.
+  static int? semitoneDifferenceBetween(
+    String? originalKey,
+    String? churchKey,
+  ) {
+    final from = parseKey(originalKey);
+    final to = parseKey(churchKey);
+    if (from == null || to == null) return null;
+    return signedSemitones(from, to);
+  }
+
+  /// Formats a signed semitone shift (e.g. `+2 semitonos`, `-1 semitono`, `0 semitonos`).
+  static String formatSemitoneDifference(
+    int semitones, {
+    bool compact = false,
+  }) {
+    final sign = semitones > 0 ? '+' : '';
+    if (compact) return '$sign$semitones st';
+    final abs = semitones.abs();
+    final unit = abs == 1 ? 'semitono' : 'semitonos';
+    return '$sign$semitones $unit';
+  }
+
   Chord move(Chord chord, int semitones, {MusicKey? targetKey}) =>
       transpose(chord, semitones, targetKey: targetKey);
 

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../music_engine/song_structure.dart';
+import '../music_engine/music_engine.dart';
 import 'database.dart';
 
 /// Metadata and ordered content of a song, independent of the database.
@@ -102,6 +102,84 @@ class ChordPlacementData {
 
   final String chord;
   final int position;
+}
+
+/// Transposes all chord placements across [sections] from [fromKey] to [toKey],
+/// or by an explicit [semitones] offset.
+List<SongSection> transposeSongSections(
+  List<SongSection> sections, {
+  String? fromKey,
+  String? toKey,
+  int? semitones,
+}) {
+  final targetMusicKey = Transposer.parseKey(toKey);
+  int delta = semitones ?? 0;
+  if (semitones == null && fromKey != null && targetMusicKey != null) {
+    final sourceMusicKey = Transposer.parseKey(fromKey);
+    if (sourceMusicKey != null) {
+      delta = sourceMusicKey.semitonesTo(targetMusicKey);
+    }
+  }
+
+  final normalizedDelta = (delta % 12 + 12) % 12;
+  if (normalizedDelta == 0 && targetMusicKey == null) {
+    return sections;
+  }
+
+  return sections
+      .map(
+        (section) => SongSection(
+          name: section.name,
+          position: section.position,
+          lines: section.lines
+              .map(
+                (line) => SongLine(
+                  content: line.content,
+                  position: line.position,
+                  chords: line.chords
+                      .map((placement) {
+                        final parsed = Chord.parse(placement.chord);
+                        if (parsed == null) return placement;
+                        final transposed = Transposer.transpose(
+                          parsed,
+                          normalizedDelta,
+                          targetKey: targetMusicKey,
+                        );
+                        return ChordPlacementData(
+                          chord: transposed.toAmerican().toString(),
+                          position: placement.position,
+                        );
+                      })
+                      .toList(growable: false),
+                ),
+              )
+              .toList(growable: false),
+        ),
+      )
+      .toList(growable: false);
+}
+
+/// Returns a copy of [song] whose chords are transposed to [targetKey].
+/// Preserves `originalKey` by default unless [updateKeyField] is true.
+SongDocument transposeDocumentToKey(
+  SongDocument song,
+  String? targetKey, {
+  bool updateKeyField = false,
+}) {
+  if (targetKey == null || targetKey.trim().isEmpty) return song;
+  final fromKey = song.originalKey;
+  if (fromKey == null || fromKey.trim().isEmpty) return song;
+  final diff = Transposer.semitoneDifferenceBetween(fromKey, targetKey);
+  if (diff == null) return song;
+  final transposedSections = transposeSongSections(
+    song.sections,
+    fromKey: fromKey,
+    toKey: targetKey,
+  );
+  return song.copyWith(
+    originalKey: updateKeyField ? targetKey : song.originalKey,
+    sections: transposedSections,
+  );
 }
 
 abstract interface class SongRepository {

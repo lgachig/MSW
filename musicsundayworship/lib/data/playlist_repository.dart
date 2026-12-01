@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../music_engine/music_engine.dart';
 import 'database.dart';
 import 'song_repository.dart';
 
@@ -21,11 +22,25 @@ class PlaylistSongItem {
   final String? assignedKey;
   final SongDocument? song;
 
-  /// Key used for this service: assigned key if set, otherwise song's original key.
+  /// Song's original key from its sheet metadata.
+  String? get originalKey => song?.originalKey;
+
+  /// Key used for this service: assigned church key if set, otherwise original key.
   String? get effectiveKey =>
       (assignedKey != null && assignedKey!.trim().isNotEmpty)
           ? assignedKey
           : song?.originalKey;
+
+  /// Alias for [effectiveKey]: the key used by the church in this service.
+  String? get churchKey => effectiveKey;
+
+  /// Shortest signed semitone shift from [originalKey] to [churchKey].
+  int? get semitoneDifference =>
+      Transposer.semitoneDifferenceBetween(originalKey, churchKey);
+
+  /// Song document with chords pre-transposed to [churchKey].
+  SongDocument? get transposedSong =>
+      song == null ? null : transposeDocumentToKey(song!, churchKey);
 
   PlaylistSongItem copyWith({
     int? id,
@@ -41,6 +56,61 @@ class PlaylistSongItem {
     assignedKey: clearAssignedKey ? null : (assignedKey ?? this.assignedKey),
     song: song ?? this.song,
   );
+}
+
+/// A pre-transposed song entry prepared when opening a service playlist.
+class PreparedPlaylistSong {
+  const PreparedPlaylistSong({
+    required this.item,
+    required this.originalKey,
+    required this.churchKey,
+    required this.semitoneDifference,
+    required this.transposedSong,
+  });
+
+  factory PreparedPlaylistSong.fromItem(PlaylistSongItem item) {
+    final orig = item.originalKey;
+    final church = item.churchKey;
+    final diff = Transposer.semitoneDifferenceBetween(orig, church);
+    final song = item.song;
+    return PreparedPlaylistSong(
+      item: item,
+      originalKey: orig,
+      churchKey: church,
+      semitoneDifference: diff,
+      transposedSong:
+          song == null ? null : transposeDocumentToKey(song, church),
+    );
+  }
+
+  final PlaylistSongItem item;
+  final String? originalKey;
+  final String? churchKey;
+  final int? semitoneDifference;
+  final SongDocument? transposedSong;
+}
+
+/// Complete playlist whose songs are all transposed upfront on load.
+class PreparedServicePlaylist {
+  const PreparedServicePlaylist({
+    required this.playlist,
+    required this.entries,
+  });
+
+  factory PreparedServicePlaylist.fromPlaylist(ServicePlaylist playlist) {
+    return PreparedServicePlaylist(
+      playlist: playlist,
+      entries: playlist.items
+          .map(PreparedPlaylistSong.fromItem)
+          .toList(growable: false),
+    );
+  }
+
+  final ServicePlaylist playlist;
+  final List<PreparedPlaylistSong> entries;
+
+  int get transposedCount =>
+      entries.where((e) => (e.semitoneDifference ?? 0) != 0).length;
 }
 
 /// Ordered playlist of songs for a specific church service date.

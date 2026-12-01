@@ -85,5 +85,35 @@ void main() {
         'B',
       );
     });
+
+    test('MSW-41: calculates signed semitone differences accurately', () {
+      expect(Transposer.semitoneDifferenceBetween('C', 'D'), 2);
+      expect(Transposer.semitoneDifferenceBetween('C', 'B'), -1);
+      expect(Transposer.semitoneDifferenceBetween('B', 'C'), 1);
+      expect(Transposer.semitoneDifferenceBetween('G', 'F'), -2);
+      expect(Transposer.semitoneDifferenceBetween('E', 'G'), 3);
+      expect(Transposer.semitoneDifferenceBetween('A', 'Ab'), -1);
+      expect(Transposer.semitoneDifferenceBetween('D', 'D'), 0);
+      expect(Transposer.semitoneDifferenceBetween('C', 'F#'), 6);
+      expect(Transposer.semitoneDifferenceBetween('Am', 'Bm'), 2);
+      expect(Transposer.semitoneDifferenceBetween('F#m', 'Em'), -2);
+      expect(Transposer.semitoneDifferenceBetween('Do', 'Re'), 2);
+      expect(Transposer.semitoneDifferenceBetween(null, 'D'), isNull);
+      expect(Transposer.semitoneDifferenceBetween('C', ''), isNull);
+
+      expect(Transposer.formatSemitoneDifference(0), '0 semitonos');
+      expect(Transposer.formatSemitoneDifference(1), '+1 semitono');
+      expect(Transposer.formatSemitoneDifference(2), '+2 semitonos');
+      expect(Transposer.formatSemitoneDifference(-1), '-1 semitono');
+      expect(Transposer.formatSemitoneDifference(-3), '-3 semitonos');
+      expect(
+        Transposer.formatSemitoneDifference(2, compact: true),
+        '+2 st',
+      );
+      expect(
+        Transposer.formatSemitoneDifference(-1, compact: true),
+        '-1 st',
+      );
+    });
   });
 }
