@@ -6,6 +6,7 @@ import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../rehearsal/rehearsal_page.dart';
 import 'medley_editor_page.dart';
+import 'medley_from_photo_page.dart';
 
 class MedleysPage extends ConsumerWidget {
   const MedleysPage({super.key});
@@ -17,6 +18,14 @@ class MedleysPage extends ConsumerWidget {
     await Navigator.of(context).push<MedleyPlan>(
       MaterialPageRoute<MedleyPlan>(
         builder: (_) => MedleyEditorPage(initialMedley: medley),
+      ),
+    );
+  }
+
+  Future<void> _openFromPhoto(BuildContext context) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const MedleyFromPhotoPage(),
       ),
     );
   }
@@ -79,7 +88,17 @@ class MedleysPage extends ConsumerWidget {
     final stream = ref.watch(medleyRepositoryProvider).watchAll();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Medleys')),
+      appBar: AppBar(
+        title: const Text('Medleys'),
+        actions: [
+          IconButton(
+            key: const Key('medley-from-photo-button'),
+            tooltip: 'Medley desde fotos (IA)',
+            icon: const Icon(Icons.document_scanner),
+            onPressed: () => _openFromPhoto(context),
+          ),
+        ],
+      ),
       body: StreamBuilder<List<MedleyPlan>>(
         stream: stream,
         initialData: const [],
@@ -105,6 +124,13 @@ class MedleysPage extends ConsumerWidget {
                       onPressed: () => _openEditor(context),
                       icon: const Icon(Icons.add),
                       label: const Text('Nuevo medley'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const Key('create-medley-from-photo-empty'),
+                      onPressed: () => _openFromPhoto(context),
+                      icon: const Icon(Icons.document_scanner),
+                      label: const Text('Crear desde fotos (IA)'),
                     ),
                   ],
                 ),
