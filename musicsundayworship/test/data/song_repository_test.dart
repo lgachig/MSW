@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musicsundayworship/data/database.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
+import 'package:musicsundayworship/music_engine/song_structure.dart';
 
 void main() {
   late AppDatabase database;
@@ -184,5 +185,60 @@ void main() {
           .chord,
       'C',
     );
+  });
+
+  test('arrangements and structures coexist cleanly and persist arrangement key', () async {
+    final song = await repository.create(
+      const SongDocument(
+        title: 'Con Estructura y Arreglo',
+        originalKey: 'C',
+        sections: [
+          SongSection(name: 'Verso 1', lines: [SongLine(content: 'Letra')]),
+        ],
+      ),
+    );
+
+    await repository.createStructure(
+      SongStructure(
+        songId: song.id,
+        name: 'Predeterminada',
+        items: const [
+          StructureItem(
+            id: 'v1',
+            type: SectionType.verso,
+            name: 'Verso 1',
+          ),
+        ],
+      ),
+    );
+
+    await repository.createArrangement(
+      SongArrangement(
+        songId: song.id!,
+        name: 'Arreglo en D',
+        key: 'D',
+        sections: const [
+          SongSection(
+            name: 'Verso 1',
+            lines: [
+              SongLine(
+                content: 'Letra',
+                chords: [ChordPlacementData(chord: 'D')],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final arrangements = await repository.readArrangements(song.id!);
+    final structures = await repository.readStructures(song.id!);
+
+    expect(arrangements.length, 1);
+    expect(arrangements.single.name, 'Arreglo en D');
+    expect(arrangements.single.key, 'D');
+
+    expect(structures.length, 1);
+    expect(structures.single.name, 'Predeterminada');
   });
 }

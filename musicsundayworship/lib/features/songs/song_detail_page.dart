@@ -66,14 +66,22 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
     }
   }
 
-  Future<void> _loadArrangements() async {
+  Future<void> _loadArrangements({int? selectArrangementId}) async {
     final id = widget.song.id;
     if (id == null) return;
-    final arrangements = await ref
-        .read(songRepositoryProvider)
-        .readArrangements(id);
-    if (!mounted) return;
-    setState(() => _arrangements = arrangements);
+    try {
+      final arrangements = await ref
+          .read(songRepositoryProvider)
+          .readArrangements(id);
+      if (!mounted) return;
+      final targetId = selectArrangementId ?? _selectedArrangement?.id;
+      setState(() {
+        _arrangements = arrangements;
+        _selectedArrangement = targetId == null
+            ? null
+            : arrangements.where((a) => a.id == targetId).firstOrNull;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadStructures() async {
@@ -99,9 +107,12 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
   List<SongSection> get _sections =>
       _selectedArrangement?.sections ?? widget.song.sections;
 
-  String get _originalKey => widget.song.originalKey ?? '—';
+  String get _originalKey =>
+      _selectedArrangement?.key ?? widget.song.originalKey ?? '—';
 
-  Chord? get _sourceChord => Chord.parse(widget.song.originalKey ?? '');
+  Chord? get _sourceChord => Chord.parse(
+    _selectedArrangement?.key ?? widget.song.originalKey ?? '',
+  );
 
   MusicKey? get _sourceKey {
     final chord = _sourceChord;
@@ -181,6 +192,53 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
             style: Theme.of(context).textTheme.bodyLarge,
           ),
         const SizedBox(height: 16),
+        if (_arrangements.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: DropdownButton<SongArrangement?>(
+                      key: const Key('arrangement-selector'),
+                      isExpanded: true,
+                      value: _selectedArrangement,
+                      hint: const Text('Versión original'),
+                      items: [
+                        const DropdownMenuItem<SongArrangement?>(
+                          child: Text('Versión original'),
+                        ),
+                        ..._arrangements.map(
+                          (arrangement) => DropdownMenuItem<SongArrangement?>(
+                            value: arrangement,
+                            child: Text(
+                              arrangement.key != null
+                                  ? '${arrangement.name} (${arrangement.key})'
+                                  : arrangement.name,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) => setState(() {
+                        _selectedArrangement = value;
+                        _semitones = 0;
+                        _targetKey = null;
+                      }),
+                    ),
+                  ),
+                  if (_selectedArrangement != null)
+                    IconButton(
+                      key: const Key('edit-arrangement'),
+                      tooltip: 'Editar arreglo',
+                      onPressed: () => _editArrangement(_selectedArrangement!),
+                      icon: const Icon(Icons.edit),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -272,45 +330,6 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
             );
           }),
         ),
-        const SizedBox(height: 16),
-        if (_arrangements.isNotEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DropdownButton<SongArrangement?>(
-                      key: const Key('arrangement-selector'),
-                      isExpanded: true,
-                      value: _selectedArrangement,
-                      hint: const Text('Versión original'),
-                      items: [
-                        const DropdownMenuItem<SongArrangement?>(
-                          child: Text('Versión original'),
-                        ),
-                        ..._arrangements.map(
-                          (arrangement) => DropdownMenuItem<SongArrangement?>(
-                            value: arrangement,
-                            child: Text(arrangement.name),
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) =>
-                          setState(() => _selectedArrangement = value),
-                    ),
-                  ),
-                  if (_selectedArrangement != null)
-                    IconButton(
-                      key: const Key('edit-arrangement'),
-                      tooltip: 'Editar arreglo',
-                      onPressed: () => _editArrangement(_selectedArrangement!),
-                      icon: const Icon(Icons.edit),
-                    ),
-                ],
-              ),
-            ),
-          ),
         const SizedBox(height: 16),
         if (_selectedStructure != null) ...[
           Card(
@@ -433,19 +452,73 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
   Future<void> _createArrangement(SongArrangement? source) async {
     final id = widget.song.id;
     if (id == null) return;
+
+    final currentKeyLabel = _currentKey == '—' ? null : _currentKey;
+    final setup = await showArrangementSetupDialog(
+      context,
+      defaultName: 'Arreglo ${_arrangements.length + 1}',
+      currentKey: currentKeyLabel,
+    );
+    if (!mounted || setup == null) return;
+
+    var workingSections = source?.sections ?? widget.song.sections;
+    if (_semitones != 0) {
+      workingSections = transposeArrangementSections(
+        workingSections,
+        semitones: _semitones,
+        toKey: _targetKey?.toString(),
+      );
+    }
+    if (setup.targetKey != null &&
+        currentKeyLabel != null &&
+        setup.targetKey != currentKeyLabel) {
+      workingSections = transposeArrangementSections(
+        workingSections,
+        fromKey: currentKeyLabel,
+        toKey: setup.targetKey,
+      );
+    }
+
+    if (setup.editStructureFirst) {
+      final structure = await Navigator.of(context).push<SongStructure>(
+        MaterialPageRoute(
+          builder: (_) => SongStructureEditorPage(
+            song: widget.song.copyWith(
+              originalKey: setup.targetKey ?? widget.song.originalKey,
+              sections: workingSections,
+            ),
+            initialStructure: _selectedStructure,
+          ),
+        ),
+      );
+      if (!mounted || structure == null) return;
+      workingSections = applyStructureToSections(workingSections, structure);
+      await _loadStructures();
+      if (!mounted) return;
+    }
+
     final saved = await Navigator.of(context).push<SongArrangement>(
       MaterialPageRoute(
         builder: (_) => ArrangementEditorPage(
           songId: id,
-          initialName: 'Arreglo ${_arrangements.length + 1}',
-          sections: source?.sections ?? widget.song.sections,
+          initialName: setup.name,
+          initialKey: setup.targetKey,
+          sections: workingSections,
+          song: widget.song,
         ),
       ),
     );
     if (!mounted || saved == null) return;
+    await _loadArrangements(selectArrangementId: saved.id);
+    if (!mounted) return;
     setState(() {
-      _arrangements = [..._arrangements, saved];
-      _selectedArrangement = saved;
+      _semitones = 0;
+      _targetKey = null;
+      if (!_arrangements.any((a) => a.id == saved.id)) {
+        _arrangements = [..._arrangements, saved];
+      }
+      _selectedArrangement =
+          _arrangements.where((a) => a.id == saved.id).firstOrNull ?? saved;
     });
   }
 
@@ -509,7 +582,9 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
           songId: arrangement.songId,
           arrangementId: arrangement.id,
           initialName: arrangement.name,
+          initialKey: arrangement.key ?? widget.song.originalKey,
           sections: arrangement.sections,
+          song: widget.song,
         ),
       ),
     );
@@ -520,6 +595,8 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
           if (item.id == saved.id) saved else item,
       ];
       _selectedArrangement = saved;
+      _semitones = 0;
+      _targetKey = null;
     });
   }
 
