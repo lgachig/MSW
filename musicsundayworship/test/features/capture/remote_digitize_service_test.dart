@@ -253,4 +253,61 @@ void main() {
     expect(medley.songs[1].song.chordOverLyricText, '## Puente\nD\nSanto eres Tú');
     client.close();
   });
+
+  test('reports HTTP status instead of invalid JSON on non-JSON error pages', () async {
+    final directory = await Directory.systemTemp.createTemp('msw-err-');
+    addTearDown(() => directory.delete(recursive: true));
+    final page1 = File('${directory.path}/page1.jpg')..writeAsBytesSync([1, 2, 3]);
+    final client = MockClient(
+      (_) async => http.Response('<html><body>502 Bad Gateway</body></html>', 502),
+    );
+    final service = HttpRemoteDigitizeService(
+      baseUrl: 'https://api.example.com',
+      client: client,
+    );
+
+    await expectLater(
+      service.digitizeMedley([page1.path]),
+      throwsA(
+        isA<DigitizeException>().having(
+          (e) => e.message,
+          'message',
+          contains('HTTP 502'),
+        ),
+      ),
+    );
+    client.close();
+  });
+
+  test('surfaces FastAPI validation list detail cleanly', () async {
+    final directory = await Directory.systemTemp.createTemp('msw-422-');
+    addTearDown(() => directory.delete(recursive: true));
+    final page1 = File('${directory.path}/page1.jpg')..writeAsBytesSync([1, 2, 3]);
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'detail': [
+            {'msg': 'Field required'},
+          ],
+        }),
+        422,
+      ),
+    );
+    final service = HttpRemoteDigitizeService(
+      baseUrl: 'https://api.example.com',
+      client: client,
+    );
+
+    await expectLater(
+      service.digitizeMedley([page1.path]),
+      throwsA(
+        isA<DigitizeException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('422'), contains('Field required')),
+        ),
+      ),
+    );
+    client.close();
+  });
 }

@@ -256,13 +256,47 @@ class HttpRemoteDigitizeService
           .send(request)
           .timeout(const Duration(seconds: 120));
       final response = await http.Response.fromStream(streamed);
-      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      final rawText = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
+
+      dynamic body;
+      var decodedJson = false;
+      if (rawText.isNotEmpty) {
+        try {
+          body = jsonDecode(rawText);
+          decodedJson = true;
+        } on FormatException {
+          decodedJson = false;
+        }
+      }
+
       if (response.statusCode != 200) {
-        final detail = body is Map<String, dynamic> ? body['detail'] : null;
+        if (decodedJson && body is Map<String, dynamic>) {
+          final detail = body['detail'];
+          if (detail is String && detail.trim().isNotEmpty) {
+            throw DigitizeException(detail);
+          }
+          if (detail is List && detail.isNotEmpty) {
+            final first = detail.first;
+            if (first is Map && first['msg'] is String) {
+              throw DigitizeException(
+                'Solicitud inválida (${response.statusCode}): ${first['msg']}',
+              );
+            }
+          }
+        }
+        if (response.statusCode == 404) {
+          throw const DigitizeException(
+            'El servidor no tiene disponible /digitize-medley (HTTP 404). Verifica que el backend esté actualizado.',
+          );
+        }
         throw DigitizeException(
-          detail is String
-              ? detail
-              : 'El servicio de digitalización respondió con error.',
+          'El servicio respondió con error HTTP ${response.statusCode}.',
+        );
+      }
+
+      if (!decodedJson) {
+        throw const DigitizeException(
+          'El servicio no devolvió un JSON válido (verifica la URL MSW_DIGITIZE_API_URL).',
         );
       }
       if (body is! Map<String, dynamic>) {

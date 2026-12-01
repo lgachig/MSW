@@ -189,6 +189,14 @@ def create_app(
     async def safe_http_errors(request: Request, error: HTTPException) -> JSONResponse:
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
+    @app.exception_handler(Exception)
+    async def safe_unhandled_errors(request: Request, error: Exception) -> JSONResponse:
+        logging.exception("Unhandled error in digitization API.")
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error while processing the request."},
+        )
+
     return app
 
 

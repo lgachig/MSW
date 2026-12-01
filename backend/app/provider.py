@@ -252,7 +252,7 @@ class GeminiSongDigitizer:
             images=images,
             prompt=_with_correction(_MEDLEY_PROMPT, correction),
             schema=MEDLEY_OUTPUT_SCHEMA,
-            max_output_tokens=16000,
+            max_output_tokens=32768,
         )
 
     async def _post_images(

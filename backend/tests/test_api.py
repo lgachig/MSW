@@ -335,6 +335,13 @@ class DigitizeApiTests(unittest.TestCase):
         self.assertEqual(len(provider.medley_calls), 2)
         self.assertIsNotNone(provider.medley_calls[1][1])
 
+    def test_empty_images_list_or_oversized_upload_returns_json_error(self) -> None:
+        provider = FakeDigitizer(VALID_RESULT)
+        with self.make_client(provider) as client:
+            response = client.post("/digitize-medley")
+        self.assertEqual(response.status_code, 422)
+        self.assertIsInstance(response.json()["detail"], list)
+
 
 if __name__ == "__main__":
     unittest.main()
