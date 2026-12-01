@@ -59,14 +59,17 @@ class TimeSignature {
   /// Soporta formatos como '4/4', '3/4', '2/4', '6/8', '4:4', '6:8', etc.
   static TimeSignature? tryParse(String? value) {
     if (value == null) return null;
-    final normalized = value.trim().replaceAll(' ', '');
+    final trimmed = value.trim();
     for (final sig in commonSignatures) {
-      if (sig.label == normalized) return sig;
-      if (normalized == '${sig.numerator}:${sig.denominator}') return sig;
+      if (sig.label == trimmed) return sig;
+      if (trimmed == '${sig.numerator}:${sig.denominator}') return sig;
     }
-    final match = RegExp(r'\b(2/4|3/4|4/4|6/8)\b').firstMatch(normalized);
+    final match = RegExp(r'(2/4|3/4|4/4|6/8|2:4|3:4|4:4|6:8)').firstMatch(trimmed);
     if (match != null) {
-      return tryParse(match.group(1));
+      final matchedStr = match.group(1)!.replaceAll(':', '/');
+      for (final sig in commonSignatures) {
+        if (sig.label == matchedStr) return sig;
+      }
     }
     return null;
   }

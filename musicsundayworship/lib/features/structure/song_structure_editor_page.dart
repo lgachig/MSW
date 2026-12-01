@@ -304,7 +304,7 @@ class _SongStructureEditorPageState
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: matchingSections.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, idx) {
                       final sec = matchingSections[idx];
                       final snippet = sec.lines

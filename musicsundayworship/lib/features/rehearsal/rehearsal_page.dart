@@ -125,6 +125,7 @@ class _RehearsalPageState extends State<RehearsalPage> {
     await KeepAwakeService.setKeepAwake(nextVal);
     if (!mounted) return;
     setState(() => _keepAwake = nextVal);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 2),

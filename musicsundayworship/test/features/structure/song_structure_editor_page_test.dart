@@ -490,7 +490,7 @@ Y todos veran cuan grande es Dios
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Verso 1'), findsOneWidget);
+      expect(find.text('Verso 1'), findsNWidgets(2));
 
       // Open switch-section popup menu on card 0
       await tester.tap(find.byKey(const Key('switch-section-0')));
@@ -503,8 +503,8 @@ Y todos veran cuan grande es Dios
       await tester.tap(find.text('Verso 2').last);
       await tester.pumpAndSettle();
 
-      // Card is updated to Verso 2
-      expect(find.text('Verso 2'), findsOneWidget);
+      // Card and preview chip are updated to Verso 2
+      expect(find.text('Verso 2'), findsNWidgets(2));
     },
   );
 }

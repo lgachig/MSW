@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import 'time_signature.dart';
 
 /// Notificación de un pulso del metrónomo visual.
@@ -49,7 +51,7 @@ class VisualMetronome {
     Stopwatch Function()? stopwatchFactory,
   })  : _bpm = initialBpm.clamp(minBpm, maxBpm),
         _timeSignature = initialTimeSignature,
-        _stopwatchFactory = stopwatchFactory ?? Stopwatch.new;
+        _stopwatchFactory = stopwatchFactory ?? clock.stopwatch;
 
   static const int minBpm = 40;
   static const int maxBpm = 220;
@@ -66,7 +68,7 @@ class VisualMetronome {
   Timer? _timer;
 
   final StreamController<MetronomeTick> _controller =
-      StreamController<MetronomeTick>.broadcast();
+      StreamController<MetronomeTick>.broadcast(sync: true);
 
   /// BPM actual (40 a 220).
   int get bpm => _bpm;

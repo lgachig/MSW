@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/features/rehearsal/rehearsal_page.dart';
@@ -189,6 +190,12 @@ void main() {
     });
 
     testWidgets('keep awake button toggles state and shows snackbar', (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('com.musicsundayworship/keep_awake'),
+        (call) async => true,
+      );
+
       await tester.pumpWidget(
         createRehearsalApp(structure: testStructure),
       );
@@ -199,16 +206,14 @@ void main() {
 
       // Toggle off
       await tester.tap(find.byKey(const Key('keep-awake-button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
 
       expect(find.text('Pantalla normal'), findsOneWidget);
       expect(find.text('Pantalla siempre encendida: Desactivado'), findsOneWidget);
 
       // Toggle back on
       await tester.tap(find.byKey(const Key('keep-awake-button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
 
       expect(find.text('Pantalla encendida'), findsOneWidget);
       expect(find.text('Pantalla siempre encendida: Activado'), findsOneWidget);

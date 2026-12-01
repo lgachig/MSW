@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 /// Rastreador de Tap Tempo para calcular BPM a partir de pulsaciones repetidas.
 class TapTempoTracker {
   TapTempoTracker({
@@ -19,7 +21,7 @@ class TapTempoTracker {
 
   /// Registra una pulsación y devuelve el BPM calculado, o null si se requieren más toques.
   int? recordTap({DateTime? now}) {
-    final currentTime = now ?? DateTime.now();
+    final currentTime = now ?? clock.now();
 
     if (_taps.isNotEmpty) {
       final elapsed = currentTime.difference(_taps.last);

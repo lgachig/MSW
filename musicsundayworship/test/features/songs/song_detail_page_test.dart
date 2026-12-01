@@ -34,6 +34,9 @@ void main() {
 
     expect(find.text('Tono original: C'), findsOneWidget);
     expect(find.text('Tono actual: C'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Tu amor no cambia'), 200);
+
     expect(find.text('C       G'), findsOneWidget);
     expect(find.text('Tu amor no cambia'), findsOneWidget);
   });
@@ -48,11 +51,15 @@ void main() {
     await tester.tap(find.byKey(const Key('transpose-up')));
     await tester.pump();
     expect(find.text('Tono actual: C#'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tu amor no cambia'), 200);
     expect(find.text('C#      G#'), findsOneWidget);
 
+    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('transpose-down')));
     await tester.pump();
     expect(find.text('Tono actual: C'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tu amor no cambia'), 200);
     expect(find.text('C       G'), findsOneWidget);
   });
 
@@ -78,6 +85,7 @@ void main() {
 
     await tester.tap(find.text('Latina'));
     await tester.pump();
+    await tester.scrollUntilVisible(find.text('Tu amor no cambia'), 200);
     expect(find.text('Do      Sol'), findsOneWidget);
   });
 
@@ -118,6 +126,7 @@ void main() {
       const MaterialApp(home: SongDetailPage(song: _song)),
     );
 
+    await tester.scrollUntilVisible(find.text('Tu amor no cambia'), 200);
     expect(find.byKey(const Key('section-card-0')), findsOneWidget);
     expect(find.text('Sección 1'), findsWidgets);
     expect(find.text('Tu amor no cambia'), findsOneWidget);
