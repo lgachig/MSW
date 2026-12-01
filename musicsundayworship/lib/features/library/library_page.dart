@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/song_repository.dart';
 import '../capture/offline_photo_queue.dart';
+import '../playlists/playlists_page.dart';
 import '../songs/song_detail_page.dart';
 import '../songs/song_editor_page.dart';
 import '../songs/song_photo_page.dart';
@@ -97,6 +98,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
       appBar: AppBar(
         title: const Text('Biblioteca'),
         actions: [
+          IconButton(
+            key: const Key('open-playlists-button'),
+            tooltip: 'Playlists por servicio',
+            icon: const Icon(Icons.queue_music),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PlaylistsPage(),
+              ),
+            ),
+          ),
           IconButton(
             key: const Key('library-camera-button'),
             tooltip: 'Digitalizar desde foto',

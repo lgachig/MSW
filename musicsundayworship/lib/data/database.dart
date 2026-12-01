@@ -61,6 +61,25 @@ class PhotoQueueItems extends Table {
   TextColumn get resultJson => text().nullable()();
 }
 
+class Playlists extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  DateTimeColumn get serviceDate => dateTime()();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+}
+
+class PlaylistItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get playlistId =>
+      integer().references(Playlists, #id, onDelete: KeyAction.cascade)();
+  IntColumn get songId =>
+      integer().references(Songs, #id, onDelete: KeyAction.cascade)();
+  IntColumn get position => integer()();
+  TextColumn get assignedKey => text().nullable()();
+}
+
 @DriftDatabase(
   tables: [
     Songs,
@@ -69,13 +88,15 @@ class PhotoQueueItems extends Table {
     ChordPlacements,
     Arrangements,
     PhotoQueueItems,
+    Playlists,
+    PlaylistItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -92,6 +113,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.createTable(photoQueueItems);
+      }
+      if (from < 6) {
+        await m.createTable(playlists);
+        await m.createTable(playlistItems);
       }
     },
   );

@@ -62,12 +62,14 @@ class SongArrangement {
     this.id,
     required this.songId,
     required this.name,
+    this.key,
     this.sections = const [],
   });
 
   final int? id;
   final int songId;
   final String name;
+  final String? key;
   final List<SongSection> sections;
 }
 
@@ -257,16 +259,40 @@ class DriftSongRepository implements SongRepository {
               ..where((table) => table.songId.equals(songId))
               ..orderBy([(table) => OrderingTerm.asc(table.name)]))
             .get();
-    return rows
-        .map(
-          (row) => SongArrangement(
-            id: row.id,
-            songId: row.songId,
-            name: row.name,
-            sections: _sectionsFromJson(row.content),
-          ),
-        )
-        .toList(growable: false);
+    final result = <SongArrangement>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row.content);
+        if (decoded is Map<String, dynamic>) {
+          if (decoded.containsKey('items')) {
+            // Skip SongStructure records stored in the shared table.
+            continue;
+          }
+          final rawSections = decoded['sections'];
+          if (rawSections is List<dynamic>) {
+            result.add(
+              SongArrangement(
+                id: row.id,
+                songId: row.songId,
+                name: row.name,
+                key: decoded['key'] as String?,
+                sections: _sectionsFromList(rawSections),
+              ),
+            );
+          }
+        } else if (decoded is List<dynamic>) {
+          result.add(
+            SongArrangement(
+              id: row.id,
+              songId: row.songId,
+              name: row.name,
+              sections: _sectionsFromList(decoded),
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+    return List.unmodifiable(result);
   }
 
   @override
@@ -281,13 +307,14 @@ class DriftSongRepository implements SongRepository {
           ArrangementsCompanion.insert(
             songId: arrangement.songId,
             name: arrangement.name,
-            content: _sectionsToJson(arrangement.sections),
+            content: _arrangementToJson(arrangement),
           ),
         );
     return SongArrangement(
       id: id,
       songId: arrangement.songId,
       name: arrangement.name,
+      key: arrangement.key,
       sections: arrangement.sections,
     );
   }
@@ -308,7 +335,7 @@ class DriftSongRepository implements SongRepository {
         )..where((table) => table.id.equals(id))).write(
           ArrangementsCompanion(
             name: Value(arrangement.name),
-            content: Value(_sectionsToJson(arrangement.sections)),
+            content: Value(_arrangementToJson(arrangement)),
           ),
         );
     if (updated == 0) {
@@ -352,25 +379,6 @@ class DriftSongRepository implements SongRepository {
               id: r.id,
               songId: r.songId,
               name: r.name,
-            ),
-          );
-        } else {
-          final sections = _sectionsFromJson(r.content);
-          list.add(
-            SongStructure(
-              id: r.id,
-              songId: r.songId,
-              name: r.name,
-              items: sections
-                  .map(
-                    (s) => StructureItem(
-                      id: 'sec_${s.position}',
-                      type: SectionType.fromString(s.name),
-                      name: s.name,
-                      repeatCount: 1,
-                    ),
-                  )
-                  .toList(),
             ),
           );
         }
@@ -565,35 +573,39 @@ class DriftSongRepository implements SongRepository {
     );
   }
 
-  String _sectionsToJson(List<SongSection> sections) => jsonEncode(
-    sections
-        .map(
-          (section) => {
-            'name': section.name,
-            'position': section.position,
-            'lines': section.lines
-                .map(
-                  (line) => {
-                    'content': line.content,
-                    'position': line.position,
-                    'chords': line.chords
-                        .map(
-                          (chord) => {
-                            'chord': chord.chord,
-                            'position': chord.position,
-                          },
-                        )
-                        .toList(),
-                  },
-                )
-                .toList(),
-          },
-        )
-        .toList(),
-  );
+  String _arrangementToJson(SongArrangement arrangement) => jsonEncode({
+    'kind': 'arrangement',
+    if (arrangement.key != null) 'key': arrangement.key,
+    'sections': _sectionsToList(arrangement.sections),
+  });
 
-  List<SongSection> _sectionsFromJson(String content) {
-    final decoded = jsonDecode(content) as List<dynamic>;
+  List<Map<String, dynamic>> _sectionsToList(List<SongSection> sections) =>
+      sections
+          .map(
+            (section) => {
+              'name': section.name,
+              'position': section.position,
+              'lines': section.lines
+                  .map(
+                    (line) => {
+                      'content': line.content,
+                      'position': line.position,
+                      'chords': line.chords
+                          .map(
+                            (chord) => {
+                              'chord': chord.chord,
+                              'position': chord.position,
+                            },
+                          )
+                          .toList(),
+                    },
+                  )
+                  .toList(),
+            },
+          )
+          .toList();
+
+  List<SongSection> _sectionsFromList(List<dynamic> decoded) {
     return decoded
         .map(
           (section) => SongSection(
