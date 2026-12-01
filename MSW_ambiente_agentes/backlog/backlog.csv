@@ -832,7 +832,7 @@ Crear un medley desde una foto y recibir sugerencias.
 flutter analyze sin errores; pruebas del ticket pasan; historial publicado en Jira; ticket en 'Listo para prueba de Luis'.
 
 *Depende de*
-MSW-42, MSW-33","","MSW-6","Low","fase-5","msw","8","S7","Por hacer"
+MSW-42, MSW-33","","MSW-6","Low","fase-5","msw","8","S7","Listo para prueba de Luis"
 "MSW-44","Story","Trazabilidad y límites de uso de la IA","*Objetivo*
 Registrar qué propuso cada agente y limitar el costo.
 
