@@ -72,3 +72,4 @@ flutter run
 8. Activa modo avión / sin internet, cierra y vuelve a abrir la app y verifica que tus playlists siguen guardadas.
 - 2026-11-30 21:43: Estado: En verificación -> Listo para prueba de Luis
 - 2026-11-30 22:05: Corrección y mejora de arreglos reportada por Luis: 1) Reparada lectura de arreglos en DriftSongRepository para que no falle al convivir con SongStructure en la tabla Arrangements y movido el selector de arreglos arriba en SongDetailPage. 2) Flujo al crear/editar arreglo permite mantener nota o cambiar tonalidad (transponiendo acordes) y cambiar la estructura antes o durante la edición de letra/acordes. 3) 240/240 tests pasan y flutter analyze sin errores.
+- 2026-11-30 22:13: Estado: Listo para prueba de Luis -> Hecho
