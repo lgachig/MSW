@@ -14,30 +14,31 @@ Se implementó **MSW-42: Editor de medleys con puentes**, permitiendo combinar c
 ## Rama y commits
 
 - Rama: `feature/MSW-42` (creada desde `develop`)
-- Commit de implementación y pruebas:
+- Commits de implementación y pruebas:
   - `6c47c68` `MSW-42: implement medley editor with bridges, key transitions, and rehearsal mode integration`
+  - `6271953` `MSW-42: support section repetitions, ordering, and song repeats in medley editor`
 
 ## Cambios principales
 
 - **Modelo puro de Medley (`lib/music_engine/medley.dart`, `music_engine.dart`)**:
-  - Clases `MedleyPlan`, `MedleySegment` y `MedleyBridge`.
+  - Clases `MedleyPlan`, `MedleySegment`, `MedleySectionStep` (orden de secciones + `repeatCount`) y `MedleyBridge`.
   - Transposición por segmento (`transposeChords`, `semitoneShift`) y sugerencia musical automática de acordes puente/modulación (`MedleyBridge.suggestTransition`, ej. `V7sus4 -> V7` preparando el nuevo tono).
 - **Persistencia offline y compilación a ensayo (`database.dart`, `database.g.dart`, `medley_repository.dart`)**:
   - Nueva tabla `Medleys` en Drift (schema v7) y `DriftMedleyRepository`.
-  - `compileMedleyToRehearsalPlan(...)` filtra las secciones seleccionadas, transpone cada segmento a su tono destino e inserta cada puente como sección `SectionType.puente` con sus compases y acordes.
+  - `compileMedleyToRehearsalPlan(...)` expande cada `MedleySectionStep` según su orden y `repeatCount` (ej. `1/2`, `2/2`), transpone cada segmento a su tono destino e inserta cada puente como sección `SectionType.puente` con sus compases y acordes.
 - **Modo Ensayo (`lib/features/rehearsal/rehearsal_page.dart`)**:
   - Soporte opcional del parámetro `plan` (`RehearsalSongPlan`) en `RehearsalPage` para reproducir medleys completos con teleprompter, compases y acordes transpuestos.
 - **Interfaz de usuario (`medleys_page.dart`, `medley_editor_page.dart`, `library_page.dart`)**:
   - Acceso directo a **Medleys** desde **Biblioteca** (`open-medleys-button`).
   - `MedleysPage` lista los medleys con su progresión de tonos (`C → D → E`), BPM/compás, eliminación y botón para lanzar directo a ensayo.
-  - `MedleyEditorPage` permite agregar canciones, elegir secciones específicas (`FilterChip`s), definir tono destino, configurar puentes con botón **Sugerir modulación**, reordenar segmentos, guardar y lanzar **Ensayar medley**.
+  - `MedleyEditorPage` permite agregar canciones, editar la estructura interna por segmento (ordenar secciones, ajustar repeticiones `1x`, `2x`, `3x`, agregar/quitar secciones), repetir una canción que ya pasó en el medley (`🔁`), definir tono destino, configurar puentes con botón **Sugerir modulación**, guardar y lanzar **Ensayar medley**.
 - **Pruebas (`medley_test.dart`, `medley_repository_test.dart`, `medleys_page_test.dart`)**:
-  - 7 nuevas pruebas cubriendo modelo puro, sugerencia de modulaciones, persistencia Drift, compilación transpuesta de 3 canciones y flujo UI completo hasta `RehearsalPage`.
+  - 8 nuevas pruebas cubriendo modelo puro, sugerencia de modulaciones, persistencia Drift, compilación transpuesta con repeticiones y reaparición de canciones, y flujo UI completo hasta `RehearsalPage`.
 
 ## Resultado de pruebas
 
 - `flutter analyze`: sin errores ni advertencias (`No issues found!`).
-- `flutter test`: **250 de 250 pruebas pasaron** (0 fallos).
+- `flutter test`: **251 de 251 pruebas pasaron** (0 fallos).
 
 ## Verificación
 
@@ -73,3 +74,4 @@ flutter run
 6. En **Modo Ensayo**, presiona **Play** y comprueba que recorre las secciones elegidas de las 3 canciones, mostrando los **puentes de transición** y los acordes **ya transpuestos en cada cambio de tono**.
 - 2026-11-30 22:59: Estado: En verificación -> Listo para prueba de Luis
 - 2026-11-30 23:12: Ampliación solicitada por Luis: soporte de estructura interna por segmento en el medley (ordenar secciones, repetir secciones x2/x3 y botón para volver a repetir una canción que ya sonó más adelante en el medley). flutter analyze sin errores y 251/251 pruebas pasan.
+- 2026-11-30 23:21: Estado: Listo para prueba de Luis -> Hecho

@@ -810,7 +810,7 @@ Unir canciones con puentes y cambios de tono.
 flutter analyze sin errores; pruebas del ticket pasan; historial publicado en Jira; ticket en 'Listo para prueba de Luis'.
 
 *Depende de*
-MSW-39","","MSW-6","High","fase-5","msw","8","S7","Listo para prueba de Luis"
+MSW-39","","MSW-6","High","fase-5","msw","8","S7","Hecho"
 "MSW-43","Story","Medley desde foto y agente de medleys","*Objetivo*
 Crear un medley desde una foto y recibir sugerencias.
 
