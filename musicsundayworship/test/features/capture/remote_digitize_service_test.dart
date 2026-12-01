@@ -168,4 +168,89 @@ void main() {
     expect(song.validChordCount, 0);
     expect(song.validChordPercentage, 0);
   });
+
+  test('uploads multiple medley images and maps separated songs with structure', () async {
+    final directory = await Directory.systemTemp.createTemp('msw-medley-dig-');
+    addTearDown(() => directory.delete(recursive: true));
+    final page1 = File('${directory.path}/page1.jpg')..writeAsBytesSync([1, 2, 3]);
+    final page2 = File('${directory.path}/page2.png')..writeAsBytesSync([4, 5, 6]);
+    http.BaseRequest? sentRequest;
+    int? uploadedFileCount;
+    final client = RecordingClient((request) async {
+      sentRequest = request;
+      if (request is http.MultipartRequest) {
+        uploadedFileCount = request.files.length;
+      }
+      await request.finalize().toBytes();
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'medley_name': 'Medley de Victoria',
+              'songs': [
+                {
+                  'title': 'Alabaré',
+                  'author': 'Tradicional',
+                  'key': 'C',
+                  'sections': [
+                    {
+                      'name': 'Coro',
+                      'lines': [
+                        {
+                          'text': 'Alabaré a mi Señor',
+                          'chords': [
+                            {'chord': 'C', 'position': 0},
+                            {'chord': 'G', 'position': 10},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  'title': 'Digno Es Él',
+                  'author': 'Miel San Marcos',
+                  'key': 'D',
+                  'sections': [
+                    {
+                      'name': 'Puente',
+                      'lines': [
+                        {
+                          'text': 'Santo eres Tú',
+                          'chords': [
+                            {'chord': 'D', 'position': 0},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          ),
+        ),
+        200,
+      );
+    });
+    final service = HttpRemoteDigitizeService(
+      baseUrl: 'https://api.example.com',
+      client: client,
+    );
+
+    final medley = await service.digitizeMedley([page1.path, page2.path]);
+
+    expect(sentRequest?.url.path, '/digitize-medley');
+    expect(sentRequest?.method, 'POST');
+    expect(uploadedFileCount, 2);
+    expect(medley.medleyName, 'Medley de Victoria');
+    expect(medley.songs.length, 2);
+    expect(medley.songs[0].title, 'Alabaré');
+    expect(medley.songs[0].author, 'Tradicional');
+    expect(medley.songs[0].song.key, 'C');
+    expect(medley.songs[0].song.chordOverLyricText, '## Coro\nC         G\nAlabaré a mi Señor');
+    expect(medley.songs[1].title, 'Digno Es Él');
+    expect(medley.songs[1].author, 'Miel San Marcos');
+    expect(medley.songs[1].song.chordOverLyricText, '## Puente\nD\nSanto eres Tú');
+    client.close();
+  });
 }

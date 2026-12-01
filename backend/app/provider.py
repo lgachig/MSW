@@ -4,6 +4,41 @@ from typing import Protocol
 import httpx
 
 
+SONG_SECTIONS_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["name", "lines"],
+        "properties": {
+            "name": {"type": "string"},
+            "lines": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["text", "chords"],
+                    "properties": {
+                        "text": {"type": "string"},
+                        "chords": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": False,
+                                "required": ["chord", "position"],
+                                "properties": {
+                                    "chord": {"type": "string"},
+                                    "position": {"type": "integer"},
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+
 OUTPUT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -11,37 +46,27 @@ OUTPUT_SCHEMA = {
     "properties": {
         "title": {"type": ["string", "null"]},
         "key": {"type": ["string", "null"]},
-        "sections": {
+        "sections": SONG_SECTIONS_SCHEMA,
+    },
+}
+
+MEDLEY_OUTPUT_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["medley_name", "songs"],
+    "properties": {
+        "medley_name": {"type": ["string", "null"]},
+        "songs": {
             "type": "array",
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["name", "lines"],
+                "required": ["title", "author", "key", "sections"],
                 "properties": {
-                    "name": {"type": "string"},
-                    "lines": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "additionalProperties": False,
-                            "required": ["text", "chords"],
-                            "properties": {
-                                "text": {"type": "string"},
-                                "chords": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "additionalProperties": False,
-                                        "required": ["chord", "position"],
-                                        "properties": {
-                                            "chord": {"type": "string"},
-                                            "position": {"type": "integer"},
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    },
+                    "title": {"type": "string"},
+                    "author": {"type": ["string", "null"]},
+                    "key": {"type": ["string", "null"]},
+                    "sections": SONG_SECTIONS_SCHEMA,
                 },
             },
         },
@@ -75,9 +100,41 @@ def _gemini_schema(schema: dict) -> dict:
     return clean(schema)
 
 
+_SINGLE_SONG_PROMPT = (
+    "Read this song sheet. Return only the requested JSON. Preserve the visible "
+    "lyrics and chord names. Each chord position is its zero-based character "
+    "column above the lyric line. Keep line order and group lines into visible "
+    "sections. Identify the musical key precisely: if explicitly written (e.g. 'Tono: G', "
+    "'Key: D', 'F#m'), use it; otherwise deduce the tonality accurately from the tonal center "
+    "and chord progression. If the title is not visible, use null. Never invent lyrics or chords."
+)
+
+_MEDLEY_PROMPT = (
+    "Read these worship medley song sheet image(s) in sequence from page 1 to the last page. "
+    "Return only the requested JSON. Identify each distinct song included in the medley and assign "
+    "every section, lyric line, and chord to the exact song it belongs to—even if one song starts at "
+    "the bottom of one page and continues onto the next page. For every song, preserve the visible "
+    "lyrics and chord names, set each chord position as its zero-based character column above the lyric "
+    "line, group lines into visible sections, identify its title (or 'Canción N' if unnamed), identify "
+    "its author/artist if visible (otherwise null), and determine its musical key (written or deduced "
+    "from the tonal center and chords). If a medley title is visible, set medley_name; otherwise null. "
+    "Never invent lyrics or chords."
+)
+
+
+def _with_correction(prompt: str, correction: str | None) -> str:
+    if not correction:
+        return prompt
+    return f"{prompt} Correct the previous result to satisfy the schema: {correction}"
+
+
 class SongDigitizer(Protocol):
     async def generate(
         self, image: bytes, mime_type: str, correction: str | None = None
+    ) -> str: ...
+
+    async def generate_medley(
+        self, images: list[tuple[bytes, str]], correction: str | None = None
     ) -> str: ...
 
 
@@ -90,45 +147,60 @@ class OpenAISongDigitizer:
     async def generate(
         self, image: bytes, mime_type: str, correction: str | None = None
     ) -> str:
+        return await self._post_images(
+            images=[(image, mime_type)],
+            prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
+            schema_name="song_digitization",
+            schema=OUTPUT_SCHEMA,
+            max_output_tokens=8000,
+        )
+
+    async def generate_medley(
+        self, images: list[tuple[bytes, str]], correction: str | None = None
+    ) -> str:
+        return await self._post_images(
+            images=images,
+            prompt=_with_correction(_MEDLEY_PROMPT, correction),
+            schema_name="medley_digitization",
+            schema=MEDLEY_OUTPUT_SCHEMA,
+            max_output_tokens=16000,
+        )
+
+    async def _post_images(
+        self,
+        *,
+        images: list[tuple[bytes, str]],
+        prompt: str,
+        schema_name: str,
+        schema: dict,
+        max_output_tokens: int,
+    ) -> str:
         if not self._api_key:
             raise RuntimeError("The server model API key is not configured.")
 
-        prompt = (
-            "Read this song sheet. Return only the requested JSON. Preserve the visible "
-            "lyrics and chord names. Each chord position is its zero-based character "
-            "column above the lyric line. Keep line order and group lines into visible "
-            "sections. Identify the musical key precisely: if explicitly written (e.g. 'Tono: G', "
-            "'Key: D', 'F#m'), use it; otherwise deduce the tonality accurately from the tonal center "
-            "and chord progression. If the title is not visible, use null. Never invent lyrics or chords."
-        )
-        if correction:
-            prompt += f" Correct the previous result to satisfy the schema: {correction}"
+        content: list[dict] = [{"type": "input_text", "text": prompt}]
+        for image, mime_type in images:
+            encoded_image = base64.b64encode(image).decode("ascii")
+            content.append(
+                {
+                    "type": "input_image",
+                    "image_url": f"data:{mime_type};base64,{encoded_image}",
+                    "detail": "high",
+                }
+            )
 
-        encoded_image = base64.b64encode(image).decode("ascii")
         payload = {
             "model": self._model,
-            "input": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "input_text", "text": prompt},
-                        {
-                            "type": "input_image",
-                            "image_url": f"data:{mime_type};base64,{encoded_image}",
-                            "detail": "high",
-                        },
-                    ],
-                }
-            ],
+            "input": [{"role": "user", "content": content}],
             "text": {
                 "format": {
                     "type": "json_schema",
-                    "name": "song_digitization",
+                    "name": schema_name,
                     "strict": True,
-                    "schema": OUTPUT_SCHEMA,
+                    "schema": schema,
                 }
             },
-            "max_output_tokens": 8000,
+            "max_output_tokens": max_output_tokens,
             "store": False,
         }
 
@@ -166,35 +238,51 @@ class GeminiSongDigitizer:
     async def generate(
         self, image: bytes, mime_type: str, correction: str | None = None
     ) -> str:
+        return await self._post_images(
+            images=[(image, mime_type)],
+            prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
+            schema=OUTPUT_SCHEMA,
+            max_output_tokens=8000,
+        )
+
+    async def generate_medley(
+        self, images: list[tuple[bytes, str]], correction: str | None = None
+    ) -> str:
+        return await self._post_images(
+            images=images,
+            prompt=_with_correction(_MEDLEY_PROMPT, correction),
+            schema=MEDLEY_OUTPUT_SCHEMA,
+            max_output_tokens=16000,
+        )
+
+    async def _post_images(
+        self,
+        *,
+        images: list[tuple[bytes, str]],
+        prompt: str,
+        schema: dict,
+        max_output_tokens: int,
+    ) -> str:
         if not self._api_keys:
             raise RuntimeError("The server model API key is not configured.")
 
-        prompt = (
-            "Read this song sheet. Return only the requested JSON. Preserve the visible "
-            "lyrics and chord names. Each chord position is its zero-based character "
-            "column above the lyric line. Keep line order and group lines into visible "
-            "sections. Identify the musical key precisely: if explicitly written (e.g. 'Tono: G', "
-            "'Key: D', 'F#m'), use it; otherwise deduce the tonality accurately from the tonal center "
-            "and chord progression. If the title is not visible, use null. Never invent lyrics or chords."
-        )
-        if correction:
-            prompt += f" Correct the previous result to satisfy the schema: {correction}"
-
-        payload = {
-            "contents": [{
-                "role": "user",
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {
+        parts: list[dict] = [{"text": prompt}]
+        for image, mime_type in images:
+            parts.append(
+                {
+                    "inline_data": {
                         "mime_type": mime_type,
                         "data": base64.b64encode(image).decode("ascii"),
-                    }},
-                ],
-            }],
+                    }
+                }
+            )
+
+        payload = {
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "responseSchema": _gemini_schema(OUTPUT_SCHEMA),
-                "maxOutputTokens": 8000,
+                "responseSchema": _gemini_schema(schema),
+                "maxOutputTokens": max_output_tokens,
             },
         }
         url = (

@@ -9,6 +9,7 @@ import 'package:musicsundayworship/data/medley_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/features/capture/device_ocr_service.dart';
 import 'package:musicsundayworship/features/capture/ocr_models.dart';
+import 'package:musicsundayworship/features/capture/remote_digitize_service.dart';
 import 'package:musicsundayworship/features/medleys/medley_editor_page.dart';
 import 'package:musicsundayworship/features/medleys/medley_from_photo_page.dart';
 import 'package:musicsundayworship/features/medleys/medley_photo_importer.dart';
@@ -234,6 +235,7 @@ Cuan grande es Él
     late _InMemorySongRepo songRepo;
     late _InMemoryMedleyRepo medleyRepo;
     late _MultiPageFakeOcrService ocrService;
+    late _FakeMedleyDigitizeService aiService;
 
     setUp(() {
       songRepo = _InMemorySongRepo([
@@ -264,6 +266,63 @@ Cuan grande es Él
           'Digno es el Señor',
         ],
       });
+      aiService = _FakeMedleyDigitizeService(
+        const DigitizedMedley(
+          medleyName: 'Medley de Victoria IA',
+          songs: [
+            DigitizedMedleySong(
+              title: 'Alabaré',
+              author: 'Tradicional',
+              song: DigitizedSong(
+                title: 'Alabaré',
+                key: 'C',
+                sections: [
+                  DigitizedSection(
+                    name: 'Coro',
+                    lines: [
+                      DigitizedLine(
+                        text: 'Alabaré a mi Señor',
+                        chords: [DigitizedChord(chord: 'C', position: 0)],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            DigitizedMedleySong(
+              title: 'Bueno Es Dios',
+              author: 'Don Moen',
+              song: DigitizedSong(
+                title: 'Bueno Es Dios',
+                key: 'G',
+                sections: [
+                  DigitizedSection(
+                    name: 'Verso 1',
+                    lines: [
+                      DigitizedLine(
+                        text: 'Bueno es Dios siempre fiel',
+                        chords: [
+                          DigitizedChord(chord: 'G', position: 0),
+                          DigitizedChord(chord: 'D', position: 15),
+                        ],
+                      ),
+                    ],
+                  ),
+                  DigitizedSection(
+                    name: 'Coro',
+                    lines: [
+                      DigitizedLine(
+                        text: 'En mi corazón',
+                        chords: [DigitizedChord(chord: 'C', position: 0)],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     });
 
     tearDown(() => medleyRepo.dispose());
@@ -273,6 +332,7 @@ Cuan grande es Él
         songRepositoryProvider.overrideWithValue(songRepo),
         medleyRepositoryProvider.overrideWithValue(medleyRepo),
         deviceOcrServiceProvider.overrideWithValue(ocrService),
+        medleyDigitizeServiceProvider.overrideWithValue(aiService),
       ],
       child: MaterialApp(home: home),
     );
@@ -302,6 +362,10 @@ Cuan grande es Él
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('discard-medley-photo-button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('discard-medley-photo-button')));
       await tester.pumpAndSettle();
 
@@ -365,5 +429,88 @@ Cuan grande es Él
         expect(find.byType(MedleyEditorPage), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'improves medley with remote AI, preserves full song section/chord structure, and creates missing songs on confirmation',
+      (tester) async {
+        await tester.pumpWidget(
+          wrap(
+            const MedleyFromPhotoPage(
+              initialPhotoPaths: ['/tmp/medley_p1.jpg', '/tmp/medley_p2.jpg'],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byKey(const Key('run-medley-ai-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('run-medley-ai-button')));
+        await tester.pumpAndSettle();
+
+        expect(aiService.lastPaths, ['/tmp/medley_p1.jpg', '/tmp/medley_p2.jpg']);
+        await tester.scrollUntilVisible(
+          find.text('En biblioteca'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('En biblioteca'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Secciones: Verso 1 · Coro'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Nueva → Biblioteca'), findsOneWidget);
+        expect(find.text('Secciones: Verso 1 · Coro'), findsOneWidget);
+
+        // Nothing saved before confirmation
+        expect((await songRepo.readAll()).length, 1);
+        expect((await medleyRepo.readAll()).length, 0);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('confirm-medley-photo-button')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('confirm-medley-photo-button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirm-medley-photo-button')));
+        await tester.pumpAndSettle();
+
+        final allSongs = await songRepo.readAll();
+        expect(allSongs.length, 2);
+        final created = allSongs.last;
+        expect(created.title, 'Bueno Es Dios');
+        expect(created.author, 'Don Moen');
+        expect(created.source, 'Medley digitalizado con IA');
+        expect(created.originalKey, 'G');
+        expect(created.sections.map((s) => s.name), ['Verso 1', 'Coro']);
+        expect(
+          created.sections.first.lines.first.chords.map((c) => c.chord),
+          ['G', 'D'],
+        );
+
+        final allMedleys = await medleyRepo.readAll();
+        expect(allMedleys.length, 1);
+        expect(allMedleys.single.name, 'Medley de Victoria IA');
+        expect(allMedleys.single.segments.length, 2);
+        expect(find.byType(MedleyEditorPage), findsOneWidget);
+      },
+    );
   });
+}
+
+class _FakeMedleyDigitizeService implements MedleyDigitizeService {
+  _FakeMedleyDigitizeService(this.result);
+
+  final DigitizedMedley result;
+  List<String>? lastPaths;
+
+  @override
+  Future<DigitizedMedley> digitizeMedley(List<String> imagePaths) async {
+    lastPaths = List<String>.from(imagePaths);
+    return result;
+  }
 }

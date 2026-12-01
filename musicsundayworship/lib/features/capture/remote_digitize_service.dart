@@ -150,19 +150,67 @@ class DigitizedSong {
   }
 }
 
+class DigitizedMedleySong {
+  const DigitizedMedleySong({
+    required this.title,
+    this.author,
+    required this.song,
+  });
+
+  final String title;
+  final String? author;
+  final DigitizedSong song;
+
+  factory DigitizedMedleySong.fromJson(Map<String, dynamic> json) {
+    final parsedSong = DigitizedSong.fromJson(json);
+    final rawTitle = (json['title'] as String?)?.trim();
+    final rawAuthor = (json['author'] as String?)?.trim();
+    return DigitizedMedleySong(
+      title: (rawTitle == null || rawTitle.isEmpty) ? 'Canción' : rawTitle,
+      author: (rawAuthor == null || rawAuthor.isEmpty) ? null : rawAuthor,
+      song: parsedSong,
+    );
+  }
+}
+
+class DigitizedMedley {
+  const DigitizedMedley({
+    this.medleyName,
+    required this.songs,
+  });
+
+  final String? medleyName;
+  final List<DigitizedMedleySong> songs;
+
+  factory DigitizedMedley.fromJson(Map<String, dynamic> json) {
+    final rawName = (json['medley_name'] as String?)?.trim();
+    final rawSongs = (json['songs'] as List<dynamic>)
+        .map((item) => DigitizedMedleySong.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false);
+    return DigitizedMedley(
+      medleyName: (rawName == null || rawName.isEmpty) ? null : rawName,
+      songs: rawSongs,
+    );
+  }
+}
+
 abstract interface class RemoteDigitizeService {
   Future<DigitizedSong> digitize(String imagePath);
 }
 
-class HttpRemoteDigitizeService implements RemoteDigitizeService {
+abstract interface class MedleyDigitizeService {
+  Future<DigitizedMedley> digitizeMedley(List<String> imagePaths);
+}
+
+class HttpRemoteDigitizeService
+    implements RemoteDigitizeService, MedleyDigitizeService {
   HttpRemoteDigitizeService({required this.baseUrl, http.Client? client})
     : _client = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _client;
 
-  @override
-  Future<DigitizedSong> digitize(String imagePath) async {
+  Uri _validatedBaseUri() {
     final configuredUrl = baseUrl.trim();
     if (configuredUrl.isEmpty) {
       throw const DigitizeException(
@@ -178,7 +226,13 @@ class HttpRemoteDigitizeService implements RemoteDigitizeService {
         'La URL del servicio de digitalización no es válida.',
       );
     }
+    return uri;
+  }
 
+  Future<http.MultipartFile> _multipartFile(
+    String fieldName,
+    String imagePath,
+  ) async {
     final extension = _extension(imagePath);
     final mimeType = _mimeTypeForExtension(extension);
     if (mimeType == null) {
@@ -186,22 +240,23 @@ class HttpRemoteDigitizeService implements RemoteDigitizeService {
         'El formato de la imagen no es compatible. Usa JPEG, PNG, WebP, HEIC o HEIF.',
       );
     }
-
-    final request = http.MultipartRequest('POST', uri.resolve('/digitize'));
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        'image',
-        imagePath,
-        contentType: MediaType.parse(mimeType),
-      ),
+    return http.MultipartFile.fromPath(
+      fieldName,
+      imagePath,
+      contentType: MediaType.parse(mimeType),
     );
+  }
 
+  Future<T> _sendMultipart<T>(
+    http.MultipartRequest request,
+    T Function(Map<String, dynamic> json) parse,
+  ) async {
     try {
       final streamed = await _client
           .send(request)
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 120));
       final response = await http.Response.fromStream(streamed);
-      final body = jsonDecode(response.body);
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (response.statusCode != 200) {
         final detail = body is Map<String, dynamic> ? body['detail'] : null;
         throw DigitizeException(
@@ -216,7 +271,7 @@ class HttpRemoteDigitizeService implements RemoteDigitizeService {
         );
       }
       try {
-        return DigitizedSong.fromJson(body);
+        return parse(body);
       } on FormatException {
         throw const DigitizeException(
           'El servicio devolvió un resultado incompleto.',
@@ -235,7 +290,32 @@ class HttpRemoteDigitizeService implements RemoteDigitizeService {
         'No se pudo conectar con el servicio. Revisa internet e inténtalo de nuevo.',
       );
     }
+  }
 
+  @override
+  Future<DigitizedSong> digitize(String imagePath) async {
+    final uri = _validatedBaseUri();
+    final request = http.MultipartRequest('POST', uri.resolve('/digitize'));
+    request.files.add(await _multipartFile('image', imagePath));
+    return _sendMultipart(request, DigitizedSong.fromJson);
+  }
+
+  @override
+  Future<DigitizedMedley> digitizeMedley(List<String> imagePaths) async {
+    if (imagePaths.isEmpty) {
+      throw const DigitizeException(
+        'Agrega al menos una foto para digitalizar el medley.',
+      );
+    }
+    final uri = _validatedBaseUri();
+    final request = http.MultipartRequest(
+      'POST',
+      uri.resolve('/digitize-medley'),
+    );
+    for (final path in imagePaths) {
+      request.files.add(await _multipartFile('images', path));
+    }
+    return _sendMultipart(request, DigitizedMedley.fromJson);
   }
 
   static String _extension(String path) {
@@ -255,6 +335,15 @@ class HttpRemoteDigitizeService implements RemoteDigitizeService {
 }
 
 final remoteDigitizeServiceProvider = Provider<RemoteDigitizeService>((ref) {
+  const baseUrl = String.fromEnvironment('MSW_DIGITIZE_API_URL');
+  return HttpRemoteDigitizeService(baseUrl: baseUrl);
+});
+
+final medleyDigitizeServiceProvider = Provider<MedleyDigitizeService>((ref) {
+  final base = ref.watch(remoteDigitizeServiceProvider);
+  if (base is MedleyDigitizeService) {
+    return base as MedleyDigitizeService;
+  }
   const baseUrl = String.fromEnvironment('MSW_DIGITIZE_API_URL');
   return HttpRemoteDigitizeService(baseUrl: baseUrl);
 });

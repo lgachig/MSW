@@ -1,6 +1,7 @@
 import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../capture/remote_digitize_service.dart';
 import '../songs/song_editor_page.dart';
 
 /// Editable candidate representing a song detected in medley photos,
@@ -37,6 +38,49 @@ class ReviewedMedleySong {
 
 class MedleyPhotoImporter {
   const MedleyPhotoImporter._();
+
+  /// Converts an AI-digitized multi-song medley into [MedleySongCandidate] items
+  /// preserving each song's structured sections and chord-over-lyric alignment.
+  static List<MedleySongCandidate> candidatesFromDigitizedMedley(
+    DigitizedMedley medley,
+  ) {
+    return [
+      for (final item in medley.songs)
+        MedleySongCandidate(
+          title: item.title,
+          author: item.author,
+          source: 'Medley digitalizado con IA',
+          detectedKey: item.song.key,
+          rawContent: item.song.chordOverLyricText,
+          sectionNames: [
+            for (final sec in item.song.sections)
+              if (sec.name.trim().isNotEmpty) sec.name.trim(),
+          ],
+        ),
+    ];
+  }
+
+  /// Renders an AI-digitized medley into readable multi-song text for inspection.
+  static String formatDigitizedMedleyPreview(DigitizedMedley medley) {
+    final blocks = <String>[];
+    for (var i = 0; i < medley.songs.length; i++) {
+      final item = medley.songs[i];
+      final keyPart =
+          (item.song.key != null && item.song.key!.isNotEmpty)
+              ? ' (${item.song.key})'
+              : '';
+      final lines = <String>['${i + 1}. ${item.title}$keyPart'];
+      if (item.author != null && item.author!.isNotEmpty) {
+        lines.add('Autor: ${item.author}');
+      }
+      final body = item.song.chordOverLyricText.trim();
+      if (body.isNotEmpty) {
+        lines.add(body);
+      }
+      blocks.add(lines.join('\n'));
+    }
+    return blocks.join('\n\n---\n\n');
+  }
 
   static String _normalizeTitle(String raw) {
     return raw
@@ -109,6 +153,24 @@ class MedleyPhotoImporter {
     return items;
   }
 
+  static String _normalizeForSongTextParser(String raw) {
+    final lines = raw.replaceAll('\r\n', '\n').split('\n');
+    final out = <String>[];
+    for (final line in lines) {
+      final trimmed = line.trim();
+      final header = LyricsStructureSuggester.matchHeader(trimmed);
+      if (header != null && !trimmed.startsWith('## ')) {
+        if (out.isNotEmpty && out.last.trim().isNotEmpty) {
+          out.add('');
+        }
+        out.add('## ${header.rawName}');
+      } else {
+        out.add(line);
+      }
+    }
+    return out.join('\n');
+  }
+
   /// Creates any missing songs in [songRepository] (when confirmed) and saves
   /// the resulting [MedleyPlan] in [medleyRepository].
   static Future<({MedleyPlan medley, List<SongDocument> createdSongs})>
@@ -136,9 +198,10 @@ class MedleyPhotoImporter {
           item.matchedLibrarySong!.id != null) {
         resolvedSong = item.matchedLibrarySong!;
       } else {
-        final parsedSections = item.rawContent.trim().isEmpty
+        final normalizedContent = _normalizeForSongTextParser(item.rawContent);
+        final parsedSections = normalizedContent.trim().isEmpty
             ? const <SongSection>[]
-            : SongTextParser.parse(item.rawContent);
+            : SongTextParser.parse(normalizedContent);
 
         final created = await songRepository.create(
           SongDocument(

@@ -8,6 +8,7 @@ import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../capture/device_ocr_service.dart';
+import '../capture/remote_digitize_service.dart';
 import '../playlists/playlist_dialogs.dart';
 import 'medley_editor_page.dart';
 import 'medley_photo_importer.dart';
@@ -34,11 +35,14 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
   late List<String> _photoPaths;
 
   bool _processingOcr = false;
+  bool _processingAi = false;
   bool _saving = false;
   String? _error;
 
   MedleyAgentProposal? _proposal;
   List<ReviewedMedleySong> _reviewItems = const [];
+
+  bool get _busy => _processingOcr || _processingAi || _saving;
 
   @override
   void initState() {
@@ -93,6 +97,50 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
     }
   }
 
+  Future<void> _runAiMedleyAndAnalyze() async {
+    if (_photoPaths.isEmpty) {
+      setState(() => _error = 'Agrega al menos una foto para digitalizar.');
+      return;
+    }
+    setState(() {
+      _processingAi = true;
+      _error = null;
+    });
+
+    try {
+      final service = ref.read(medleyDigitizeServiceProvider);
+      final medley = await service.digitizeMedley(_photoPaths);
+      if (!mounted) return;
+
+      if (medley.medleyName != null &&
+          medley.medleyName!.isNotEmpty &&
+          _medleyNameController.text.trim() == 'Medley desde foto') {
+        _medleyNameController.text = medley.medleyName!;
+      }
+
+      _ocrTextController.text = MedleyPhotoImporter.formatDigitizedMedleyPreview(
+        medley,
+      );
+
+      final candidates = MedleyPhotoImporter.candidatesFromDigitizedMedley(
+        medley,
+      );
+      await _applyCandidates(candidates);
+    } on DigitizeException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _processingAi = false;
+        _error = error.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _processingAi = false;
+        _error = 'Error al digitalizar el medley con IA: $e';
+      });
+    }
+  }
+
   Future<void> _runMultiPhotoOcrAndAnalyze() async {
     if (_photoPaths.isEmpty) {
       setState(() => _error = 'Agrega al menos una foto para digitalizar.');
@@ -131,6 +179,7 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
     if (raw.isEmpty) {
       setState(() {
         _processingOcr = false;
+        _processingAi = false;
         _error = 'No hay texto OCR para analizar.';
       });
       return;
@@ -143,35 +192,41 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
 
     try {
       final candidates = MedleyAgent.parseCombinedText(raw);
-      final proposal = MedleyAgent.suggestProposal(
-        candidates,
-        medleyName: _medleyNameController.text.trim().isEmpty
-            ? 'Medley desde foto'
-            : _medleyNameController.text.trim(),
-      );
-      final librarySongs = await ref.read(songRepositoryProvider).readAll();
-      final reviewItems = MedleyPhotoImporter.buildReviewItems(
-        proposal,
-        librarySongs,
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _proposal = proposal;
-        _reviewItems = reviewItems;
-        _processingOcr = false;
-        if (candidates.isEmpty) {
-          _error =
-              'No se detectaron canciones claras. Separa cada canción con "1.", "2." o "---".';
-        }
-      });
+      await _applyCandidates(candidates);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _processingOcr = false;
+        _processingAi = false;
         _error = 'No se pudo analizar el medley: $e';
       });
     }
+  }
+
+  Future<void> _applyCandidates(List<MedleySongCandidate> candidates) async {
+    final proposal = MedleyAgent.suggestProposal(
+      candidates,
+      medleyName: _medleyNameController.text.trim().isEmpty
+          ? 'Medley desde foto'
+          : _medleyNameController.text.trim(),
+    );
+    final librarySongs = await ref.read(songRepositoryProvider).readAll();
+    final reviewItems = MedleyPhotoImporter.buildReviewItems(
+      proposal,
+      librarySongs,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _proposal = proposal;
+      _reviewItems = reviewItems;
+      _processingOcr = false;
+      _processingAi = false;
+      if (candidates.isEmpty) {
+        _error =
+            'No se detectaron canciones claras. Separa cada canción con "1.", "2." o "---".';
+      }
+    });
   }
 
   Future<void> _confirmAndSave() async {
@@ -243,13 +298,13 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                     children: [
                       OutlinedButton.icon(
                         key: const Key('medley-camera-button'),
-                        onPressed: _processingOcr ? null : _pickFromCamera,
+                        onPressed: _busy ? null : _pickFromCamera,
                         icon: const Icon(Icons.photo_camera, size: 18),
                         label: const Text('Tomar foto'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('medley-gallery-button'),
-                        onPressed: _processingOcr ? null : _pickFromGallery,
+                        onPressed: _busy ? null : _pickFromGallery,
                         icon: const Icon(Icons.photo_library, size: 18),
                         label: const Text('Galería (varias)'),
                       ),
@@ -279,20 +334,31 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                         ),
                         trailing: IconButton(
                           icon: const Icon(Icons.close, size: 18),
-                          onPressed: () =>
-                              setState(() => _photoPaths.removeAt(i)),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _photoPaths.removeAt(i)),
                         ),
                       ),
                     const SizedBox(height: 8),
                     FilledButton.icon(
+                      key: const Key('run-medley-ai-button'),
+                      onPressed: _busy ? null : _runAiMedleyAndAnalyze,
+                      icon: const Icon(Icons.auto_awesome),
+                      label: Text(
+                        _processingAi
+                            ? 'Mejorando medley con IA…'
+                            : 'Digitalizar / Mejorar con IA (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
                       key: const Key('run-medley-ocr-button'),
-                      onPressed:
-                          _processingOcr ? null : _runMultiPhotoOcrAndAnalyze,
+                      onPressed: _busy ? null : _runMultiPhotoOcrAndAnalyze,
                       icon: const Icon(Icons.document_scanner),
                       label: Text(
                         _processingOcr
-                            ? 'Digitalizando páginas…'
-                            : 'Digitalizar ${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'} y analizar',
+                            ? 'Digitalizando con OCR…'
+                            : 'Solo OCR en dispositivo (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
                       ),
                     ),
                   ],
@@ -300,22 +366,22 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                   TextField(
                     key: const Key('medley-ocr-text-input'),
                     controller: _ocrTextController,
-                    minLines: 4,
-                    maxLines: 10,
+                    minLines: 3,
+                    maxLines: null,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                     decoration: const InputDecoration(
                       labelText: 'Texto combinado del medley (OCR / manual)',
                       hintText:
-                          '1. Canción Uno (C)\nAutor: ...\n[Coro]\nC   G\nLetra...',
+                          '1. Canción Uno (C)\nAutor: ...\n## Coro\nC   G\nLetra...',
                       border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 8),
-                  FilledButton.tonalIcon(
+                  OutlinedButton.icon(
                     key: const Key('analyze-medley-text-button'),
-                    onPressed: _processingOcr ? null : _analyzeCombinedText,
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Analizar con Agente de Medleys'),
+                    onPressed: _busy ? null : _analyzeCombinedText,
+                    icon: const Icon(Icons.tune),
+                    label: const Text('Analizar texto con Agente de Medleys'),
                   ),
                 ],
               ),
@@ -492,6 +558,38 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                       ),
                       onChanged: (v) => item.source = v,
                     ),
+                  ),
+                ],
+              ),
+              if (item.candidate.sectionNames.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Secciones: ${item.candidate.sectionNames.join(' · ')}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              ExpansionTile(
+                key: Key('review-structure-tile-$index'),
+                tilePadding: EdgeInsets.zero,
+                title: const Text(
+                  'Ver / editar estructura (letra y acordes)',
+                  style: TextStyle(fontSize: 13),
+                ),
+                children: [
+                  TextFormField(
+                    key: Key('review-content-$index'),
+                    initialValue: item.rawContent,
+                    minLines: 3,
+                    maxLines: 8,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (v) => item.rawContent = v,
                   ),
                 ],
               ),
