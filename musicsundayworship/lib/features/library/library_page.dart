@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/song_repository.dart';
 import '../capture/offline_photo_queue.dart';
+import '../medleys/medleys_page.dart';
 import '../playlists/playlists_page.dart';
 import '../songs/song_detail_page.dart';
 import '../songs/song_editor_page.dart';
@@ -105,6 +106,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const PlaylistsPage(),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('open-medleys-button'),
+            tooltip: 'Medleys',
+            icon: const Icon(Icons.library_music),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const MedleysPage(),
               ),
             ),
           ),

@@ -3024,6 +3024,508 @@ class PlaylistItemsCompanion extends UpdateCompanion<PlaylistItem> {
   }
 }
 
+class $MedleysTable extends Medleys with TableInfo<$MedleysTable, Medley> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MedleysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tempoMeta = const VerificationMeta('tempo');
+  @override
+  late final GeneratedColumn<int> tempo = GeneratedColumn<int>(
+    'tempo',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(120),
+  );
+  static const VerificationMeta _timeSignatureMeta = const VerificationMeta(
+    'timeSignature',
+  );
+  @override
+  late final GeneratedColumn<String> timeSignature = GeneratedColumn<String>(
+    'time_signature',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('4/4'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _segmentsJsonMeta = const VerificationMeta(
+    'segmentsJson',
+  );
+  @override
+  late final GeneratedColumn<String> segmentsJson = GeneratedColumn<String>(
+    'segments_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    tempo,
+    timeSignature,
+    notes,
+    segmentsJson,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'medleys';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Medley> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('tempo')) {
+      context.handle(
+        _tempoMeta,
+        tempo.isAcceptableOrUnknown(data['tempo']!, _tempoMeta),
+      );
+    }
+    if (data.containsKey('time_signature')) {
+      context.handle(
+        _timeSignatureMeta,
+        timeSignature.isAcceptableOrUnknown(
+          data['time_signature']!,
+          _timeSignatureMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('segments_json')) {
+      context.handle(
+        _segmentsJsonMeta,
+        segmentsJson.isAcceptableOrUnknown(
+          data['segments_json']!,
+          _segmentsJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_segmentsJsonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Medley map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Medley(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      tempo: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tempo'],
+      )!,
+      timeSignature: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}time_signature'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      segmentsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}segments_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MedleysTable createAlias(String alias) {
+    return $MedleysTable(attachedDatabase, alias);
+  }
+}
+
+class Medley extends DataClass implements Insertable<Medley> {
+  final int id;
+  final String name;
+  final int tempo;
+  final String timeSignature;
+  final String? notes;
+  final String segmentsJson;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const Medley({
+    required this.id,
+    required this.name,
+    required this.tempo,
+    required this.timeSignature,
+    this.notes,
+    required this.segmentsJson,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['tempo'] = Variable<int>(tempo);
+    map['time_signature'] = Variable<String>(timeSignature);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['segments_json'] = Variable<String>(segmentsJson);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  MedleysCompanion toCompanion(bool nullToAbsent) {
+    return MedleysCompanion(
+      id: Value(id),
+      name: Value(name),
+      tempo: Value(tempo),
+      timeSignature: Value(timeSignature),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      segmentsJson: Value(segmentsJson),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory Medley.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Medley(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      tempo: serializer.fromJson<int>(json['tempo']),
+      timeSignature: serializer.fromJson<String>(json['timeSignature']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      segmentsJson: serializer.fromJson<String>(json['segmentsJson']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'tempo': serializer.toJson<int>(tempo),
+      'timeSignature': serializer.toJson<String>(timeSignature),
+      'notes': serializer.toJson<String?>(notes),
+      'segmentsJson': serializer.toJson<String>(segmentsJson),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  Medley copyWith({
+    int? id,
+    String? name,
+    int? tempo,
+    String? timeSignature,
+    Value<String?> notes = const Value.absent(),
+    String? segmentsJson,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => Medley(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    tempo: tempo ?? this.tempo,
+    timeSignature: timeSignature ?? this.timeSignature,
+    notes: notes.present ? notes.value : this.notes,
+    segmentsJson: segmentsJson ?? this.segmentsJson,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  Medley copyWithCompanion(MedleysCompanion data) {
+    return Medley(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      tempo: data.tempo.present ? data.tempo.value : this.tempo,
+      timeSignature: data.timeSignature.present
+          ? data.timeSignature.value
+          : this.timeSignature,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      segmentsJson: data.segmentsJson.present
+          ? data.segmentsJson.value
+          : this.segmentsJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Medley(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('tempo: $tempo, ')
+          ..write('timeSignature: $timeSignature, ')
+          ..write('notes: $notes, ')
+          ..write('segmentsJson: $segmentsJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    tempo,
+    timeSignature,
+    notes,
+    segmentsJson,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Medley &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.tempo == this.tempo &&
+          other.timeSignature == this.timeSignature &&
+          other.notes == this.notes &&
+          other.segmentsJson == this.segmentsJson &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class MedleysCompanion extends UpdateCompanion<Medley> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<int> tempo;
+  final Value<String> timeSignature;
+  final Value<String?> notes;
+  final Value<String> segmentsJson;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const MedleysCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.tempo = const Value.absent(),
+    this.timeSignature = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.segmentsJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  MedleysCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.tempo = const Value.absent(),
+    this.timeSignature = const Value.absent(),
+    this.notes = const Value.absent(),
+    required String segmentsJson,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) : name = Value(name),
+       segmentsJson = Value(segmentsJson),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<Medley> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<int>? tempo,
+    Expression<String>? timeSignature,
+    Expression<String>? notes,
+    Expression<String>? segmentsJson,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (tempo != null) 'tempo': tempo,
+      if (timeSignature != null) 'time_signature': timeSignature,
+      if (notes != null) 'notes': notes,
+      if (segmentsJson != null) 'segments_json': segmentsJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  MedleysCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<int>? tempo,
+    Value<String>? timeSignature,
+    Value<String?>? notes,
+    Value<String>? segmentsJson,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return MedleysCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      tempo: tempo ?? this.tempo,
+      timeSignature: timeSignature ?? this.timeSignature,
+      notes: notes ?? this.notes,
+      segmentsJson: segmentsJson ?? this.segmentsJson,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (tempo.present) {
+      map['tempo'] = Variable<int>(tempo.value);
+    }
+    if (timeSignature.present) {
+      map['time_signature'] = Variable<String>(timeSignature.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (segmentsJson.present) {
+      map['segments_json'] = Variable<String>(segmentsJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MedleysCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('tempo: $tempo, ')
+          ..write('timeSignature: $timeSignature, ')
+          ..write('notes: $notes, ')
+          ..write('segmentsJson: $segmentsJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3039,6 +3541,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $PlaylistsTable playlists = $PlaylistsTable(this);
   late final $PlaylistItemsTable playlistItems = $PlaylistItemsTable(this);
+  late final $MedleysTable medleys = $MedleysTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3052,6 +3555,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     photoQueueItems,
     playlists,
     playlistItems,
+    medleys,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -5996,6 +6500,262 @@ typedef $$PlaylistItemsTableProcessedTableManager =
       PlaylistItem,
       PrefetchHooks Function({bool playlistId, bool songId})
     >;
+typedef $$MedleysTableCreateCompanionBuilder = MedleysCompanion Function({
+  Value<int> id,
+  required String name,
+  Value<int> tempo,
+  Value<String> timeSignature,
+  Value<String?> notes,
+  required String segmentsJson,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+});
+typedef $$MedleysTableUpdateCompanionBuilder = MedleysCompanion Function({
+  Value<int> id,
+  Value<String> name,
+  Value<int> tempo,
+  Value<String> timeSignature,
+  Value<String?> notes,
+  Value<String> segmentsJson,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+});
+
+class $$MedleysTableFilterComposer
+    extends Composer<_$AppDatabase, $MedleysTable> {
+  $$MedleysTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tempo => $composableBuilder(
+    column: $table.tempo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timeSignature => $composableBuilder(
+    column: $table.timeSignature,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MedleysTableOrderingComposer
+    extends Composer<_$AppDatabase, $MedleysTable> {
+  $$MedleysTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tempo => $composableBuilder(
+    column: $table.tempo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timeSignature => $composableBuilder(
+    column: $table.timeSignature,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MedleysTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MedleysTable> {
+  $$MedleysTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get tempo =>
+      $composableBuilder(column: $table.tempo, builder: (column) => column);
+
+  GeneratedColumn<String> get timeSignature => $composableBuilder(
+    column: $table.timeSignature,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$MedleysTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MedleysTable,
+          Medley,
+          $$MedleysTableFilterComposer,
+          $$MedleysTableOrderingComposer,
+          $$MedleysTableAnnotationComposer,
+          $$MedleysTableCreateCompanionBuilder,
+          $$MedleysTableUpdateCompanionBuilder,
+          (Medley, BaseReferences<_$AppDatabase, $MedleysTable, Medley>),
+          Medley,
+          PrefetchHooks Function()
+        > {
+  $$MedleysTableTableManager(_$AppDatabase db, $MedleysTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MedleysTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MedleysTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MedleysTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> tempo = const Value.absent(),
+                Value<String> timeSignature = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String> segmentsJson = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => MedleysCompanion(
+                id: id,
+                name: name,
+                tempo: tempo,
+                timeSignature: timeSignature,
+                notes: notes,
+                segmentsJson: segmentsJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<int> tempo = const Value.absent(),
+                Value<String> timeSignature = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                required String segmentsJson,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+              }) => MedleysCompanion.insert(
+                id: id,
+                name: name,
+                tempo: tempo,
+                timeSignature: timeSignature,
+                notes: notes,
+                segmentsJson: segmentsJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MedleysTable, Medley>(table),
+                  BaseReferences<_$AppDatabase, $MedleysTable, Medley>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MedleysTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MedleysTable,
+      Medley,
+      $$MedleysTableFilterComposer,
+      $$MedleysTableOrderingComposer,
+      $$MedleysTableAnnotationComposer,
+      $$MedleysTableCreateCompanionBuilder,
+      $$MedleysTableUpdateCompanionBuilder,
+      (Medley, BaseReferences<_$AppDatabase, $MedleysTable, Medley>),
+      Medley,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6016,4 +6776,6 @@ class $AppDatabaseManager {
       $$PlaylistsTableTableManager(_db, _db.playlists);
   $$PlaylistItemsTableTableManager get playlistItems =>
       $$PlaylistItemsTableTableManager(_db, _db.playlistItems);
+  $$MedleysTableTableManager get medleys =>
+      $$MedleysTableTableManager(_db, _db.medleys);
 }

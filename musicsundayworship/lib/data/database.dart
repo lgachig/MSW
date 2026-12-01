@@ -80,6 +80,18 @@ class PlaylistItems extends Table {
   TextColumn get assignedKey => text().nullable()();
 }
 
+class Medleys extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  IntColumn get tempo => integer().withDefault(const Constant(120))();
+  TextColumn get timeSignature =>
+      text().withDefault(const Constant('4/4'))();
+  TextColumn get notes => text().nullable()();
+  TextColumn get segmentsJson => text()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+}
+
 @DriftDatabase(
   tables: [
     Songs,
@@ -90,13 +102,14 @@ class PlaylistItems extends Table {
     PhotoQueueItems,
     Playlists,
     PlaylistItems,
+    Medleys,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -117,6 +130,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await m.createTable(playlists);
         await m.createTable(playlistItems);
+      }
+      if (from < 7) {
+        await m.createTable(medleys);
       }
     },
   );
