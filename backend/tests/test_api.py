@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
+import httpx
 
 from app.config import Settings
 from app.main import create_app
@@ -31,9 +32,17 @@ class FakeDigitizer:
     def __init__(self, *results: object):
         self.results = list(results)
         self.calls: list[tuple[bytes, str, str | None]] = []
+        self.medley_calls: list[tuple[list[tuple[bytes, str]], str | None]] = []
 
     async def generate(self, image: bytes, mime_type: str, correction: str | None = None) -> str:
         self.calls.append((image, mime_type, correction))
+        result = self.results.pop(0)
+        return result if isinstance(result, str) else json.dumps(result)
+
+    async def generate_medley(
+        self, images: list[tuple[bytes, str]], correction: str | None = None
+    ) -> str:
+        self.medley_calls.append((images, correction))
         result = self.results.pop(0)
         return result if isinstance(result, str) else json.dumps(result)
 
@@ -236,6 +245,118 @@ class DigitizeApiTests(unittest.TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 429)
         self.assertEqual(len(provider.calls), 1)
+
+    def test_multi_image_medley_returns_separated_structured_songs(self) -> None:
+        valid_medley = {
+            "medley_name": "Medley de Júbilo",
+            "songs": [
+                {
+                    "title": "Cantemos al Rey",
+                    "author": "Ministerio Vida",
+                    "key": "G",
+                    "sections": [
+                        {
+                            "name": "Coro",
+                            "lines": [
+                                {
+                                    "text": "Cantemos al Rey",
+                                    "chords": [{"chord": "G", "position": 0}],
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "title": "Bueno es Dios",
+                    "author": None,
+                    "key": "D",
+                    "sections": [
+                        {
+                            "name": "Verso 1",
+                            "lines": [
+                                {
+                                    "text": "Bueno es Dios todo el tiempo",
+                                    "chords": [{"chord": "D", "position": 0}],
+                                }
+                            ],
+                        }
+                    ],
+                },
+            ],
+        }
+        provider = FakeDigitizer(valid_medley)
+        page2 = b"\xff\xd8\xff" + b"page two bytes"
+        with self.make_client(provider) as client:
+            response = client.post(
+                "/digitize-medley",
+                files=[
+                    ("images", ("page1.jpg", JPEG, "image/jpeg")),
+                    ("images", ("page2.jpg", page2, "image/jpeg")),
+                ],
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), valid_medley)
+        self.assertEqual(len(provider.medley_calls), 1)
+        self.assertEqual(
+            provider.medley_calls[0][0],
+            [(JPEG, "image/jpeg"), (page2, "image/jpeg")],
+        )
+
+    def test_medley_invalid_json_is_retried_once(self) -> None:
+        valid_medley = {
+            "medley_name": None,
+            "songs": [
+                {
+                    "title": "Cantemos",
+                    "author": None,
+                    "key": "C",
+                    "sections": [
+                        {
+                            "name": "Coro",
+                            "lines": [
+                                {
+                                    "text": "Santo es el Señor",
+                                    "chords": [{"chord": "C", "position": 0}],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+        provider = FakeDigitizer({"songs": []}, valid_medley)
+        with self.make_client(provider) as client:
+            response = client.post(
+                "/digitize-medley",
+                files=[("images", ("page1.jpg", JPEG, "image/jpeg"))],
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(provider.medley_calls), 2)
+        self.assertIsNotNone(provider.medley_calls[1][1])
+
+    def test_empty_images_list_or_oversized_upload_returns_json_error(self) -> None:
+        provider = FakeDigitizer(VALID_RESULT)
+        with self.make_client(provider) as client:
+            response = client.post("/digitize-medley")
+        self.assertEqual(response.status_code, 422)
+        self.assertIsInstance(response.json()["detail"], list)
+
+    def test_provider_timeout_returns_504_with_clear_guidance(self) -> None:
+        class TimeoutDigitizer(FakeDigitizer):
+            async def generate_medley(
+                self, images: list[tuple[bytes, str]], correction: str | None = None
+            ) -> str:
+                raise httpx.ReadTimeout("timed out")
+
+        with self.make_client(TimeoutDigitizer()) as client:
+            response = client.post(
+                "/digitize-medley",
+                files=[("images", ("page1.jpg", JPEG, "image/jpeg"))],
+            )
+        self.assertEqual(response.status_code, 504)
+        self.assertIn("tardó demasiado", response.json()["detail"])
 
 
 if __name__ == "__main__":

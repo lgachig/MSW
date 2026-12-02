@@ -90,6 +90,26 @@ class GeminiProviderTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(schema["properties"]["title"], {"type": "string", "nullable": True})
 
+    async def test_generate_medley_sends_all_images_and_valid_medley_schema(self):
+        FakeAsyncClient.responses = [
+            response(200, {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}),
+        ]
+        provider = GeminiSongDigitizer(["first-test-key"], "test-model")
+
+        with patch("app.provider.httpx.AsyncClient", FakeAsyncClient):
+            result = await provider.generate_medley(
+                [(b"page1", "image/jpeg"), (b"page2", "image/png")]
+            )
+
+        self.assertEqual(result, "{}")
+        parts = FakeAsyncClient.calls[0]["json"]["contents"][0]["parts"]
+        self.assertEqual(len(parts), 3)
+        self.assertEqual(parts[1]["inline_data"]["mime_type"], "image/jpeg")
+        self.assertEqual(parts[2]["inline_data"]["mime_type"], "image/png")
+        schema = FakeAsyncClient.calls[0]["json"]["generationConfig"]["responseSchema"]
+        self.assertNotIn("additionalProperties", schema)
+        self.assertIn("songs", schema["properties"])
+
 
 if __name__ == "__main__":
     unittest.main()
