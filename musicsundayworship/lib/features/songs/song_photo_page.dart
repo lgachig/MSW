@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/ocr_models.dart';
 import '../capture/offline_photo_queue.dart';
@@ -43,6 +44,7 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
   String? _error;
   OcrDocument? _ocrDocument;
   DigitizedSong? _digitizedSong;
+  int? _aiTraceId;
 
   @override
   void initState() {
@@ -268,6 +270,7 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
       _error = null;
       _ocrDocument = null;
       _digitizedSong = null;
+      _aiTraceId = null;
     });
     try {
       final selected = await _picker.pickImage(source: source);
@@ -374,20 +377,37 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
       _aiProcessing = true;
       _error = null;
       _digitizedSong = null;
+      _aiTraceId = null;
     });
     try {
+      final guard = ref.read(aiGuardServiceProvider);
       final service = ref.read(remoteDigitizeServiceProvider);
-      final song = await service.digitize(path);
+      final fileName = path.split('/').last;
+      final guarded = await guard.runGuardedRemoteAi<DigitizedSong>(
+        agentName: 'Agente de Digitalización (IA)',
+        inputSummary:
+            'Foto: ${fileName.isEmpty ? 'captura' : fileName} · Canción: ${widget.songTitle}',
+        action: () async {
+          final song = await service.digitize(path);
+          if (song.sections.isEmpty ||
+              song.chordOverLyricText.trim().isEmpty) {
+            throw const DigitizeException(
+              'La IA no detectó letra o acordes en la foto.',
+            );
+          }
+          return song;
+        },
+        summarizeOutput: (song) =>
+            'Título: ${song.title ?? widget.songTitle} · Tono: ${song.key ?? 'auto'} · ${song.sections.length} secciones',
+      );
       if (!mounted) return;
-      if (song.sections.isEmpty || song.chordOverLyricText.trim().isEmpty) {
-        throw const DigitizeException(
-          'La IA no detectó letra o acordes en la foto.',
-        );
-      }
       setState(() {
-        _digitizedSong = song;
+        _digitizedSong = guarded.result;
+        _aiTraceId = guarded.traceId;
         _aiProcessing = false;
       });
+    } on AiDailyLimitException catch (error) {
+      _setError(error.message);
     } on DigitizeException catch (error) {
       if (PhotoQueueProcessor.isNetworkError(error)) {
         await _enqueueOffline(
@@ -420,6 +440,7 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
           imagePath: _croppedPath ?? '',
           digitizedSong: song,
           songId: widget.songId,
+          aiTraceId: _aiTraceId,
           initialSongTitle:
               song.title ??
               (widget.songTitle.isEmpty || widget.songTitle == 'Nueva canción'

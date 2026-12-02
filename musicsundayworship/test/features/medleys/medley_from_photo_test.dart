@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/database.dart';
 import 'package:musicsundayworship/data/medley_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
@@ -329,6 +330,9 @@ Cuan grande es Él
 
     Widget wrap(Widget home) => ProviderScope(
       overrides: [
+        aiTraceRepositoryProvider.overrideWithValue(
+          InMemoryAiTraceRepository(),
+        ),
         songRepositoryProvider.overrideWithValue(songRepo),
         medleyRepositoryProvider.overrideWithValue(medleyRepo),
         deviceOcrServiceProvider.overrideWithValue(ocrService),

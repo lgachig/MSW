@@ -3526,6 +3526,627 @@ class MedleysCompanion extends UpdateCompanion<Medley> {
   }
 }
 
+class $AiActivityLogsTable extends AiActivityLogs
+    with TableInfo<$AiActivityLogsTable, AiActivityLog> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AiActivityLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _agentNameMeta = const VerificationMeta(
+    'agentName',
+  );
+  @override
+  late final GeneratedColumn<String> agentName = GeneratedColumn<String>(
+    'agent_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inputSummaryMeta = const VerificationMeta(
+    'inputSummary',
+  );
+  @override
+  late final GeneratedColumn<String> inputSummary = GeneratedColumn<String>(
+    'input_summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outputSummaryMeta = const VerificationMeta(
+    'outputSummary',
+  );
+  @override
+  late final GeneratedColumn<String> outputSummary = GeneratedColumn<String>(
+    'output_summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _decisionMeta = const VerificationMeta(
+    'decision',
+  );
+  @override
+  late final GeneratedColumn<String> decision = GeneratedColumn<String>(
+    'decision',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isRemoteAiMeta = const VerificationMeta(
+    'isRemoteAi',
+  );
+  @override
+  late final GeneratedColumn<bool> isRemoteAi = GeneratedColumn<bool>(
+    'is_remote_ai',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_remote_ai" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _retryCountMeta = const VerificationMeta(
+    'retryCount',
+  );
+  @override
+  late final GeneratedColumn<int> retryCount = GeneratedColumn<int>(
+    'retry_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
+    'errorMessage',
+  );
+  @override
+  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
+    'error_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _decidedAtMeta = const VerificationMeta(
+    'decidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> decidedAt = GeneratedColumn<DateTime>(
+    'decided_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    agentName,
+    inputSummary,
+    outputSummary,
+    decision,
+    isRemoteAi,
+    retryCount,
+    errorMessage,
+    createdAt,
+    decidedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ai_activity_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AiActivityLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('agent_name')) {
+      context.handle(
+        _agentNameMeta,
+        agentName.isAcceptableOrUnknown(data['agent_name']!, _agentNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_agentNameMeta);
+    }
+    if (data.containsKey('input_summary')) {
+      context.handle(
+        _inputSummaryMeta,
+        inputSummary.isAcceptableOrUnknown(
+          data['input_summary']!,
+          _inputSummaryMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inputSummaryMeta);
+    }
+    if (data.containsKey('output_summary')) {
+      context.handle(
+        _outputSummaryMeta,
+        outputSummary.isAcceptableOrUnknown(
+          data['output_summary']!,
+          _outputSummaryMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputSummaryMeta);
+    }
+    if (data.containsKey('decision')) {
+      context.handle(
+        _decisionMeta,
+        decision.isAcceptableOrUnknown(data['decision']!, _decisionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_decisionMeta);
+    }
+    if (data.containsKey('is_remote_ai')) {
+      context.handle(
+        _isRemoteAiMeta,
+        isRemoteAi.isAcceptableOrUnknown(
+          data['is_remote_ai']!,
+          _isRemoteAiMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retry_count')) {
+      context.handle(
+        _retryCountMeta,
+        retryCount.isAcceptableOrUnknown(data['retry_count']!, _retryCountMeta),
+      );
+    }
+    if (data.containsKey('error_message')) {
+      context.handle(
+        _errorMessageMeta,
+        errorMessage.isAcceptableOrUnknown(
+          data['error_message']!,
+          _errorMessageMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('decided_at')) {
+      context.handle(
+        _decidedAtMeta,
+        decidedAt.isAcceptableOrUnknown(data['decided_at']!, _decidedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AiActivityLog map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AiActivityLog(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      agentName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agent_name'],
+      )!,
+      inputSummary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}input_summary'],
+      )!,
+      outputSummary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}output_summary'],
+      )!,
+      decision: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}decision'],
+      )!,
+      isRemoteAi: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_remote_ai'],
+      )!,
+      retryCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retry_count'],
+      )!,
+      errorMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_message'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      decidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}decided_at'],
+      ),
+    );
+  }
+
+  @override
+  $AiActivityLogsTable createAlias(String alias) {
+    return $AiActivityLogsTable(attachedDatabase, alias);
+  }
+}
+
+class AiActivityLog extends DataClass implements Insertable<AiActivityLog> {
+  final int id;
+  final String agentName;
+  final String inputSummary;
+  final String outputSummary;
+  final String decision;
+  final bool isRemoteAi;
+  final int retryCount;
+  final String? errorMessage;
+  final DateTime createdAt;
+  final DateTime? decidedAt;
+  const AiActivityLog({
+    required this.id,
+    required this.agentName,
+    required this.inputSummary,
+    required this.outputSummary,
+    required this.decision,
+    required this.isRemoteAi,
+    required this.retryCount,
+    this.errorMessage,
+    required this.createdAt,
+    this.decidedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['agent_name'] = Variable<String>(agentName);
+    map['input_summary'] = Variable<String>(inputSummary);
+    map['output_summary'] = Variable<String>(outputSummary);
+    map['decision'] = Variable<String>(decision);
+    map['is_remote_ai'] = Variable<bool>(isRemoteAi);
+    map['retry_count'] = Variable<int>(retryCount);
+    if (!nullToAbsent || errorMessage != null) {
+      map['error_message'] = Variable<String>(errorMessage);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || decidedAt != null) {
+      map['decided_at'] = Variable<DateTime>(decidedAt);
+    }
+    return map;
+  }
+
+  AiActivityLogsCompanion toCompanion(bool nullToAbsent) {
+    return AiActivityLogsCompanion(
+      id: Value(id),
+      agentName: Value(agentName),
+      inputSummary: Value(inputSummary),
+      outputSummary: Value(outputSummary),
+      decision: Value(decision),
+      isRemoteAi: Value(isRemoteAi),
+      retryCount: Value(retryCount),
+      errorMessage: errorMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorMessage),
+      createdAt: Value(createdAt),
+      decidedAt: decidedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(decidedAt),
+    );
+  }
+
+  factory AiActivityLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AiActivityLog(
+      id: serializer.fromJson<int>(json['id']),
+      agentName: serializer.fromJson<String>(json['agentName']),
+      inputSummary: serializer.fromJson<String>(json['inputSummary']),
+      outputSummary: serializer.fromJson<String>(json['outputSummary']),
+      decision: serializer.fromJson<String>(json['decision']),
+      isRemoteAi: serializer.fromJson<bool>(json['isRemoteAi']),
+      retryCount: serializer.fromJson<int>(json['retryCount']),
+      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      decidedAt: serializer.fromJson<DateTime?>(json['decidedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'agentName': serializer.toJson<String>(agentName),
+      'inputSummary': serializer.toJson<String>(inputSummary),
+      'outputSummary': serializer.toJson<String>(outputSummary),
+      'decision': serializer.toJson<String>(decision),
+      'isRemoteAi': serializer.toJson<bool>(isRemoteAi),
+      'retryCount': serializer.toJson<int>(retryCount),
+      'errorMessage': serializer.toJson<String?>(errorMessage),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'decidedAt': serializer.toJson<DateTime?>(decidedAt),
+    };
+  }
+
+  AiActivityLog copyWith({
+    int? id,
+    String? agentName,
+    String? inputSummary,
+    String? outputSummary,
+    String? decision,
+    bool? isRemoteAi,
+    int? retryCount,
+    Value<String?> errorMessage = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> decidedAt = const Value.absent(),
+  }) => AiActivityLog(
+    id: id ?? this.id,
+    agentName: agentName ?? this.agentName,
+    inputSummary: inputSummary ?? this.inputSummary,
+    outputSummary: outputSummary ?? this.outputSummary,
+    decision: decision ?? this.decision,
+    isRemoteAi: isRemoteAi ?? this.isRemoteAi,
+    retryCount: retryCount ?? this.retryCount,
+    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
+    createdAt: createdAt ?? this.createdAt,
+    decidedAt: decidedAt.present ? decidedAt.value : this.decidedAt,
+  );
+  AiActivityLog copyWithCompanion(AiActivityLogsCompanion data) {
+    return AiActivityLog(
+      id: data.id.present ? data.id.value : this.id,
+      agentName: data.agentName.present ? data.agentName.value : this.agentName,
+      inputSummary: data.inputSummary.present
+          ? data.inputSummary.value
+          : this.inputSummary,
+      outputSummary: data.outputSummary.present
+          ? data.outputSummary.value
+          : this.outputSummary,
+      decision: data.decision.present ? data.decision.value : this.decision,
+      isRemoteAi: data.isRemoteAi.present
+          ? data.isRemoteAi.value
+          : this.isRemoteAi,
+      retryCount: data.retryCount.present
+          ? data.retryCount.value
+          : this.retryCount,
+      errorMessage: data.errorMessage.present
+          ? data.errorMessage.value
+          : this.errorMessage,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      decidedAt: data.decidedAt.present ? data.decidedAt.value : this.decidedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiActivityLog(')
+          ..write('id: $id, ')
+          ..write('agentName: $agentName, ')
+          ..write('inputSummary: $inputSummary, ')
+          ..write('outputSummary: $outputSummary, ')
+          ..write('decision: $decision, ')
+          ..write('isRemoteAi: $isRemoteAi, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('decidedAt: $decidedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    agentName,
+    inputSummary,
+    outputSummary,
+    decision,
+    isRemoteAi,
+    retryCount,
+    errorMessage,
+    createdAt,
+    decidedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AiActivityLog &&
+          other.id == this.id &&
+          other.agentName == this.agentName &&
+          other.inputSummary == this.inputSummary &&
+          other.outputSummary == this.outputSummary &&
+          other.decision == this.decision &&
+          other.isRemoteAi == this.isRemoteAi &&
+          other.retryCount == this.retryCount &&
+          other.errorMessage == this.errorMessage &&
+          other.createdAt == this.createdAt &&
+          other.decidedAt == this.decidedAt);
+}
+
+class AiActivityLogsCompanion extends UpdateCompanion<AiActivityLog> {
+  final Value<int> id;
+  final Value<String> agentName;
+  final Value<String> inputSummary;
+  final Value<String> outputSummary;
+  final Value<String> decision;
+  final Value<bool> isRemoteAi;
+  final Value<int> retryCount;
+  final Value<String?> errorMessage;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> decidedAt;
+  const AiActivityLogsCompanion({
+    this.id = const Value.absent(),
+    this.agentName = const Value.absent(),
+    this.inputSummary = const Value.absent(),
+    this.outputSummary = const Value.absent(),
+    this.decision = const Value.absent(),
+    this.isRemoteAi = const Value.absent(),
+    this.retryCount = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.decidedAt = const Value.absent(),
+  });
+  AiActivityLogsCompanion.insert({
+    this.id = const Value.absent(),
+    required String agentName,
+    required String inputSummary,
+    required String outputSummary,
+    required String decision,
+    this.isRemoteAi = const Value.absent(),
+    this.retryCount = const Value.absent(),
+    this.errorMessage = const Value.absent(),
+    required DateTime createdAt,
+    this.decidedAt = const Value.absent(),
+  }) : agentName = Value(agentName),
+       inputSummary = Value(inputSummary),
+       outputSummary = Value(outputSummary),
+       decision = Value(decision),
+       createdAt = Value(createdAt);
+  static Insertable<AiActivityLog> custom({
+    Expression<int>? id,
+    Expression<String>? agentName,
+    Expression<String>? inputSummary,
+    Expression<String>? outputSummary,
+    Expression<String>? decision,
+    Expression<bool>? isRemoteAi,
+    Expression<int>? retryCount,
+    Expression<String>? errorMessage,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? decidedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (agentName != null) 'agent_name': agentName,
+      if (inputSummary != null) 'input_summary': inputSummary,
+      if (outputSummary != null) 'output_summary': outputSummary,
+      if (decision != null) 'decision': decision,
+      if (isRemoteAi != null) 'is_remote_ai': isRemoteAi,
+      if (retryCount != null) 'retry_count': retryCount,
+      if (errorMessage != null) 'error_message': errorMessage,
+      if (createdAt != null) 'created_at': createdAt,
+      if (decidedAt != null) 'decided_at': decidedAt,
+    });
+  }
+
+  AiActivityLogsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? agentName,
+    Value<String>? inputSummary,
+    Value<String>? outputSummary,
+    Value<String>? decision,
+    Value<bool>? isRemoteAi,
+    Value<int>? retryCount,
+    Value<String?>? errorMessage,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? decidedAt,
+  }) {
+    return AiActivityLogsCompanion(
+      id: id ?? this.id,
+      agentName: agentName ?? this.agentName,
+      inputSummary: inputSummary ?? this.inputSummary,
+      outputSummary: outputSummary ?? this.outputSummary,
+      decision: decision ?? this.decision,
+      isRemoteAi: isRemoteAi ?? this.isRemoteAi,
+      retryCount: retryCount ?? this.retryCount,
+      errorMessage: errorMessage ?? this.errorMessage,
+      createdAt: createdAt ?? this.createdAt,
+      decidedAt: decidedAt ?? this.decidedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (agentName.present) {
+      map['agent_name'] = Variable<String>(agentName.value);
+    }
+    if (inputSummary.present) {
+      map['input_summary'] = Variable<String>(inputSummary.value);
+    }
+    if (outputSummary.present) {
+      map['output_summary'] = Variable<String>(outputSummary.value);
+    }
+    if (decision.present) {
+      map['decision'] = Variable<String>(decision.value);
+    }
+    if (isRemoteAi.present) {
+      map['is_remote_ai'] = Variable<bool>(isRemoteAi.value);
+    }
+    if (retryCount.present) {
+      map['retry_count'] = Variable<int>(retryCount.value);
+    }
+    if (errorMessage.present) {
+      map['error_message'] = Variable<String>(errorMessage.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (decidedAt.present) {
+      map['decided_at'] = Variable<DateTime>(decidedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiActivityLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('agentName: $agentName, ')
+          ..write('inputSummary: $inputSummary, ')
+          ..write('outputSummary: $outputSummary, ')
+          ..write('decision: $decision, ')
+          ..write('isRemoteAi: $isRemoteAi, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('decidedAt: $decidedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3542,6 +4163,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PlaylistsTable playlists = $PlaylistsTable(this);
   late final $PlaylistItemsTable playlistItems = $PlaylistItemsTable(this);
   late final $MedleysTable medleys = $MedleysTable(this);
+  late final $AiActivityLogsTable aiActivityLogs = $AiActivityLogsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3556,6 +4178,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     playlists,
     playlistItems,
     medleys,
+    aiActivityLogs,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6756,6 +7379,316 @@ typedef $$MedleysTableProcessedTableManager =
       Medley,
       PrefetchHooks Function()
     >;
+typedef $$AiActivityLogsTableCreateCompanionBuilder =
+    AiActivityLogsCompanion Function({
+      Value<int> id,
+      required String agentName,
+      required String inputSummary,
+      required String outputSummary,
+      required String decision,
+      Value<bool> isRemoteAi,
+      Value<int> retryCount,
+      Value<String?> errorMessage,
+      required DateTime createdAt,
+      Value<DateTime?> decidedAt,
+    });
+typedef $$AiActivityLogsTableUpdateCompanionBuilder =
+    AiActivityLogsCompanion Function({
+      Value<int> id,
+      Value<String> agentName,
+      Value<String> inputSummary,
+      Value<String> outputSummary,
+      Value<String> decision,
+      Value<bool> isRemoteAi,
+      Value<int> retryCount,
+      Value<String?> errorMessage,
+      Value<DateTime> createdAt,
+      Value<DateTime?> decidedAt,
+    });
+
+class $$AiActivityLogsTableFilterComposer
+    extends Composer<_$AppDatabase, $AiActivityLogsTable> {
+  $$AiActivityLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get agentName => $composableBuilder(
+    column: $table.agentName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inputSummary => $composableBuilder(
+    column: $table.inputSummary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outputSummary => $composableBuilder(
+    column: $table.outputSummary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get decision => $composableBuilder(
+    column: $table.decision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRemoteAi => $composableBuilder(
+    column: $table.isRemoteAi,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AiActivityLogsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AiActivityLogsTable> {
+  $$AiActivityLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get agentName => $composableBuilder(
+    column: $table.agentName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inputSummary => $composableBuilder(
+    column: $table.inputSummary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outputSummary => $composableBuilder(
+    column: $table.outputSummary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get decision => $composableBuilder(
+    column: $table.decision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRemoteAi => $composableBuilder(
+    column: $table.isRemoteAi,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AiActivityLogsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AiActivityLogsTable> {
+  $$AiActivityLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get agentName =>
+      $composableBuilder(column: $table.agentName, builder: (column) => column);
+
+  GeneratedColumn<String> get inputSummary => $composableBuilder(
+    column: $table.inputSummary,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outputSummary => $composableBuilder(
+    column: $table.outputSummary,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get decision =>
+      $composableBuilder(column: $table.decision, builder: (column) => column);
+
+  GeneratedColumn<bool> get isRemoteAi => $composableBuilder(
+    column: $table.isRemoteAi,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get decidedAt =>
+      $composableBuilder(column: $table.decidedAt, builder: (column) => column);
+}
+
+class $$AiActivityLogsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AiActivityLogsTable,
+          AiActivityLog,
+          $$AiActivityLogsTableFilterComposer,
+          $$AiActivityLogsTableOrderingComposer,
+          $$AiActivityLogsTableAnnotationComposer,
+          $$AiActivityLogsTableCreateCompanionBuilder,
+          $$AiActivityLogsTableUpdateCompanionBuilder,
+          (
+            AiActivityLog,
+            BaseReferences<_$AppDatabase, $AiActivityLogsTable, AiActivityLog>,
+          ),
+          AiActivityLog,
+          PrefetchHooks Function()
+        > {
+  $$AiActivityLogsTableTableManager(
+    _$AppDatabase db,
+    $AiActivityLogsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AiActivityLogsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AiActivityLogsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AiActivityLogsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> agentName = const Value.absent(),
+                Value<String> inputSummary = const Value.absent(),
+                Value<String> outputSummary = const Value.absent(),
+                Value<String> decision = const Value.absent(),
+                Value<bool> isRemoteAi = const Value.absent(),
+                Value<int> retryCount = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> decidedAt = const Value.absent(),
+              }) => AiActivityLogsCompanion(
+                id: id,
+                agentName: agentName,
+                inputSummary: inputSummary,
+                outputSummary: outputSummary,
+                decision: decision,
+                isRemoteAi: isRemoteAi,
+                retryCount: retryCount,
+                errorMessage: errorMessage,
+                createdAt: createdAt,
+                decidedAt: decidedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String agentName,
+                required String inputSummary,
+                required String outputSummary,
+                required String decision,
+                Value<bool> isRemoteAi = const Value.absent(),
+                Value<int> retryCount = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                required DateTime createdAt,
+                Value<DateTime?> decidedAt = const Value.absent(),
+              }) => AiActivityLogsCompanion.insert(
+                id: id,
+                agentName: agentName,
+                inputSummary: inputSummary,
+                outputSummary: outputSummary,
+                decision: decision,
+                isRemoteAi: isRemoteAi,
+                retryCount: retryCount,
+                errorMessage: errorMessage,
+                createdAt: createdAt,
+                decidedAt: decidedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AiActivityLogsTable, AiActivityLog>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $AiActivityLogsTable,
+                    AiActivityLog
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AiActivityLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AiActivityLogsTable,
+      AiActivityLog,
+      $$AiActivityLogsTableFilterComposer,
+      $$AiActivityLogsTableOrderingComposer,
+      $$AiActivityLogsTableAnnotationComposer,
+      $$AiActivityLogsTableCreateCompanionBuilder,
+      $$AiActivityLogsTableUpdateCompanionBuilder,
+      (
+        AiActivityLog,
+        BaseReferences<_$AppDatabase, $AiActivityLogsTable, AiActivityLog>,
+      ),
+      AiActivityLog,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6778,4 +7711,6 @@ class $AppDatabaseManager {
       $$PlaylistItemsTableTableManager(_db, _db.playlistItems);
   $$MedleysTableTableManager get medleys =>
       $$MedleysTableTableManager(_db, _db.medleys);
+  $$AiActivityLogsTableTableManager get aiActivityLogs =>
+      $$AiActivityLogsTableTableManager(_db, _db.aiActivityLogs);
 }

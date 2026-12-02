@@ -38,6 +38,7 @@ void main() {
   }) {
     return ProviderScope(
       overrides: [
+        appDatabaseProvider.overrideWithValue(database),
         songRepositoryProvider.overrideWithValue(repository),
       ],
       child: MaterialApp(

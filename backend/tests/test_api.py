@@ -358,6 +358,34 @@ class DigitizeApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 504)
         self.assertIn("tardó demasiado", response.json()["detail"])
 
+    def test_usage_endpoint_tracks_daily_quota_and_sanitized_traces(self) -> None:
+        provider = FakeDigitizer(VALID_RESULT, VALID_RESULT)
+        with self.make_client(provider, limit=1) as client:
+            initial = client.get("/usage")
+            self.assertEqual(initial.status_code, 200)
+            self.assertEqual(initial.json()["daily_limit"], 1)
+            self.assertEqual(initial.json()["used_today"], 0)
+            self.assertEqual(initial.json()["remaining_today"], 1)
+            self.assertEqual(initial.json()["recent_traces"], [])
+
+            ok_resp = client.post("/digitize", files={"image": ("song.jpg", JPEG, "image/jpeg")})
+            self.assertEqual(ok_resp.status_code, 200)
+
+            blocked_resp = client.post(
+                "/digitize", files={"image": ("song.jpg", JPEG, "image/jpeg")}
+            )
+            self.assertEqual(blocked_resp.status_code, 429)
+
+            after = client.get("/usage")
+            self.assertEqual(after.status_code, 200)
+            body = after.json()
+            self.assertEqual(body["used_today"], 1)
+            self.assertEqual(body["remaining_today"], 0)
+            self.assertEqual(len(body["recent_traces"]), 2)
+            self.assertEqual(body["recent_traces"][0]["decision"], "blocked_daily_limit")
+            self.assertEqual(body["recent_traces"][1]["decision"], "completed")
+            self.assertIn("Canto de prueba", body["recent_traces"][1]["output_summary"])
+
 
 if __name__ == "__main__":
     unittest.main()

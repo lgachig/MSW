@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/song_repository.dart';
+import '../capture/ai_activity_page.dart';
 import '../capture/offline_photo_queue.dart';
 import '../medleys/medleys_page.dart';
 import '../playlists/playlists_page.dart';
@@ -116,6 +117,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const MedleysPage(),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('open-ai-activity-button'),
+            tooltip: 'Registro y límites de IA',
+            icon: const Icon(Icons.analytics_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AiActivityPage(),
               ),
             ),
           ),

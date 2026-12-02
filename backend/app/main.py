@@ -113,16 +113,50 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    async def _run_with_schema_retry(generate_fn, validate_fn, schema_label: str):
+    @app.get("/usage")
+    async def usage(request: Request) -> dict:
+        client_host = request.client.host if request.client else None
+        return request_quota.get_usage_summary(client_host)
+
+    provider_label = "custom" if provider is not None else config.provider
+
+    async def _run_with_schema_retry(
+        generate_fn,
+        validate_fn,
+        schema_label: str,
+        *,
+        endpoint: str,
+        input_summary: str,
+        summarize_output,
+    ):
         correction: str | None = None
         for attempt in range(2):
             try:
                 raw_result = await generate_fn(correction)
-                return validate_fn(raw_result)
+                validated = validate_fn(raw_result)
+                retries_used = getattr(model_provider, "last_retries_used", 0)
+                request_quota.record_trace(
+                    endpoint=endpoint,
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary=summarize_output(validated),
+                    decision="completed",
+                    retries_used=retries_used,
+                )
+                return validated
             except ValidationError as error:
                 if attempt == 0:
                     correction = str(error)[:1500]
                     continue
+                request_quota.record_trace(
+                    endpoint=endpoint,
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary=f"Schema inválido ({schema_label})",
+                    decision="error",
+                    retries_used=getattr(model_provider, "last_retries_used", 0),
+                    error_message=f"Schema validation error ({schema_label})",
+                )
                 raise HTTPException(
                     status_code=502,
                     detail=f"The model returned data that does not match the {schema_label} schema.",
@@ -131,12 +165,30 @@ def create_app(
                 raise
             except httpx.TimeoutException:
                 logging.exception("Song digitization provider request timed out.")
+                request_quota.record_trace(
+                    endpoint=endpoint,
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary="Tiempo de espera agotado en proveedor",
+                    decision="error",
+                    retries_used=getattr(model_provider, "last_retries_used", 0),
+                    error_message="Provider request timed out",
+                )
                 raise HTTPException(
                     status_code=504,
                     detail="La IA tardó demasiado en procesar las fotos del medley. Intenta con menos páginas a la vez o vuelve a intentarlo.",
                 ) from None
             except Exception:
                 logging.exception("Song digitization provider request failed.")
+                request_quota.record_trace(
+                    endpoint=endpoint,
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary="Fallo en solicitud al proveedor",
+                    decision="error",
+                    retries_used=getattr(model_provider, "last_retries_used", 0),
+                    error_message="Provider request failed",
+                )
                 raise HTTPException(
                     status_code=502,
                     detail="Could not digitize this image. Please try again.",
@@ -148,16 +200,32 @@ def create_app(
         data, mime_type = await _validate_upload(
             image, config=config, has_custom_provider=provider is not None
         )
-        _ensure_ready_and_consume_quota(
-            request=request,
-            config=config,
-            has_custom_provider=provider is not None,
-            request_quota=request_quota,
-        )
+        input_summary = f"1 imagen ({mime_type}, {len(data)} bytes)"
+        try:
+            _ensure_ready_and_consume_quota(
+                request=request,
+                config=config,
+                has_custom_provider=provider is not None,
+                request_quota=request_quota,
+            )
+        except HTTPException as error:
+            if error.status_code == 429:
+                request_quota.record_trace(
+                    endpoint="/digitize",
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary="Bloqueado por límite diario",
+                    decision="blocked_daily_limit",
+                    error_message=str(error.detail),
+                )
+            raise
         return await _run_with_schema_retry(
             lambda correction: model_provider.generate(data, mime_type, correction),
             DigitizeResponse.model_validate_json,
             "song",
+            endpoint="/digitize",
+            input_summary=input_summary,
+            summarize_output=lambda res: f"Título: {res.title or 'sin título'} · {len(res.sections)} secciones",
         )
 
     @app.post("/digitize-medley", response_model=MedleyDigitizeResponse)
@@ -180,16 +248,33 @@ def create_app(
                 )
             )
 
-        _ensure_ready_and_consume_quota(
-            request=request,
-            config=config,
-            has_custom_provider=provider is not None,
-            request_quota=request_quota,
-        )
+        total_bytes = sum(len(chunk) for chunk, _ in validated)
+        input_summary = f"{len(validated)} imágenes ({total_bytes} bytes)"
+        try:
+            _ensure_ready_and_consume_quota(
+                request=request,
+                config=config,
+                has_custom_provider=provider is not None,
+                request_quota=request_quota,
+            )
+        except HTTPException as error:
+            if error.status_code == 429:
+                request_quota.record_trace(
+                    endpoint="/digitize-medley",
+                    provider=provider_label,
+                    input_summary=input_summary,
+                    output_summary="Bloqueado por límite diario",
+                    decision="blocked_daily_limit",
+                    error_message=str(error.detail),
+                )
+            raise
         return await _run_with_schema_retry(
             lambda correction: model_provider.generate_medley(validated, correction),
             MedleyDigitizeResponse.model_validate_json,
             "medley",
+            endpoint="/digitize-medley",
+            input_summary=input_summary,
+            summarize_output=lambda res: f"Medley: {res.medley_name or 'sin título'} · {len(res.songs)} canciones",
         )
 
     @app.exception_handler(HTTPException)

@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_key_detector.dart';
+import '../capture/ai_guard_service.dart';
 import '../capture/offline_photo_queue.dart';
 import '../capture/remote_digitize_service.dart';
 import 'song_editor_page.dart';
@@ -22,6 +24,7 @@ class SongReviewCorrectionPage extends ConsumerStatefulWidget {
     this.initialAuthor,
     this.initialSource,
     this.queueItemId,
+    this.aiTraceId,
     this.onSongSaved,
   });
 
@@ -32,6 +35,7 @@ class SongReviewCorrectionPage extends ConsumerStatefulWidget {
   final String? initialAuthor;
   final String? initialSource;
   final int? queueItemId;
+  final int? aiTraceId;
   final ValueChanged<SongDocument>? onSongSaved;
 
   @override
@@ -47,6 +51,10 @@ class _SongReviewCorrectionPageState
   late final TextEditingController _sourceController;
   late final TextEditingController _keyController;
   late final TextEditingController _lyricsController;
+
+  late final String _initialTitle;
+  late final String _initialKey;
+  late final String _initialLyrics;
 
   ReviewViewMode _viewMode = ReviewViewMode.split;
   bool _saving = false;
@@ -68,6 +76,10 @@ class _SongReviewCorrectionPageState
     final key = (song.key?.trim().isNotEmpty ?? false)
         ? song.key!.trim()
         : (detectedKey ?? 'G');
+
+    _initialTitle = title;
+    _initialKey = key;
+    _initialLyrics = song.chordOverLyricText;
 
     _titleController = TextEditingController(text: title);
     _authorController = TextEditingController(text: widget.initialAuthor ?? '');
@@ -168,6 +180,16 @@ class _SongReviewCorrectionPageState
             .delete(widget.queueItemId!);
       }
 
+      final wasEdited = _titleController.text.trim() != _initialTitle ||
+          _keyController.text.trim() != _initialKey ||
+          _lyricsController.text != _initialLyrics;
+      await ref.read(aiGuardServiceProvider).markDecision(
+            widget.aiTraceId,
+            wasEdited ? AiDecision.editada : AiDecision.aceptada,
+            outputSummary:
+                'Guardada: ${saved.title} (${saved.originalKey ?? 'sin tono'})',
+          );
+
       widget.onSongSaved?.call(saved);
 
       if (!mounted) return;
@@ -218,7 +240,13 @@ class _SongReviewCorrectionPageState
     );
 
     if (confirmed == true && mounted) {
-      Navigator.of(context).pop(null);
+      await ref.read(aiGuardServiceProvider).markDecision(
+            widget.aiTraceId,
+            AiDecision.descartada,
+          );
+      if (mounted) {
+        Navigator.of(context).pop(null);
+      }
     }
   }
 
