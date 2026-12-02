@@ -69,7 +69,12 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
 
   Future<void> _pickFromCamera() async {
     try {
-      final picked = await _picker.pickImage(source: ImageSource.camera);
+      final picked = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1800,
+        maxHeight: 2400,
+        imageQuality: 85,
+      );
       if (picked == null || !mounted) return;
       setState(() {
         _photoPaths.add(picked.path);
@@ -83,7 +88,11 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
 
   Future<void> _pickFromGallery() async {
     try {
-      final picked = await _picker.pickMultiImage();
+      final picked = await _picker.pickMultiImage(
+        maxWidth: 1800,
+        maxHeight: 2400,
+        imageQuality: 85,
+      );
       if (picked.isEmpty || !mounted) return;
       setState(() {
         for (final file in picked) {

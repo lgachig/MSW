@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -249,12 +250,11 @@ class HttpRemoteDigitizeService
 
   Future<T> _sendMultipart<T>(
     http.MultipartRequest request,
-    T Function(Map<String, dynamic> json) parse,
-  ) async {
+    T Function(Map<String, dynamic> json) parse, {
+    Duration timeout = const Duration(seconds: 120),
+  }) async {
     try {
-      final streamed = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 120));
+      final streamed = await _client.send(request).timeout(timeout);
       final response = await http.Response.fromStream(streamed);
       final rawText = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
 
@@ -317,6 +317,10 @@ class HttpRemoteDigitizeService
       }
     } on DigitizeException {
       rethrow;
+    } on TimeoutException {
+      throw const DigitizeException(
+        'La digitalización con IA tardó demasiado en responder. Intenta con menos páginas a la vez o usa OCR en dispositivo.',
+      );
     } on FormatException {
       throw const DigitizeException('El servicio devolvió un JSON inválido.');
     } on Exception {
@@ -349,7 +353,11 @@ class HttpRemoteDigitizeService
     for (final path in imagePaths) {
       request.files.add(await _multipartFile('images', path));
     }
-    return _sendMultipart(request, DigitizedMedley.fromJson);
+    return _sendMultipart(
+      request,
+      DigitizedMedley.fromJson,
+      timeout: const Duration(seconds: 260),
+    );
   }
 
   static String _extension(String path) {

@@ -2,6 +2,7 @@ import logging
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
+import httpx
 from pydantic import ValidationError
 
 from .config import Settings
@@ -128,6 +129,12 @@ def create_app(
                 ) from None
             except HTTPException:
                 raise
+            except httpx.TimeoutException:
+                logging.exception("Song digitization provider request timed out.")
+                raise HTTPException(
+                    status_code=504,
+                    detail="La IA tardó demasiado en procesar las fotos del medley. Intenta con menos páginas a la vez o vuelve a intentarlo.",
+                ) from None
             except Exception:
                 logging.exception("Song digitization provider request failed.")
                 raise HTTPException(

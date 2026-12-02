@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
+import httpx
 
 from app.config import Settings
 from app.main import create_app
@@ -341,6 +342,21 @@ class DigitizeApiTests(unittest.TestCase):
             response = client.post("/digitize-medley")
         self.assertEqual(response.status_code, 422)
         self.assertIsInstance(response.json()["detail"], list)
+
+    def test_provider_timeout_returns_504_with_clear_guidance(self) -> None:
+        class TimeoutDigitizer(FakeDigitizer):
+            async def generate_medley(
+                self, images: list[tuple[bytes, str]], correction: str | None = None
+            ) -> str:
+                raise httpx.ReadTimeout("timed out")
+
+        with self.make_client(TimeoutDigitizer()) as client:
+            response = client.post(
+                "/digitize-medley",
+                files=[("images", ("page1.jpg", JPEG, "image/jpeg"))],
+            )
+        self.assertEqual(response.status_code, 504)
+        self.assertIn("tardó demasiado", response.json()["detail"])
 
 
 if __name__ == "__main__":

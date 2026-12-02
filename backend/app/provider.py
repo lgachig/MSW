@@ -164,6 +164,7 @@ class OpenAISongDigitizer:
             schema_name="medley_digitization",
             schema=MEDLEY_OUTPUT_SCHEMA,
             max_output_tokens=16000,
+            timeout_seconds=max(self._timeout_seconds, 240.0),
         )
 
     async def _post_images(
@@ -174,6 +175,7 @@ class OpenAISongDigitizer:
         schema_name: str,
         schema: dict,
         max_output_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> str:
         if not self._api_key:
             raise RuntimeError("The server model API key is not configured.")
@@ -204,7 +206,8 @@ class OpenAISongDigitizer:
             "store": False,
         }
 
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+        timeout = timeout_seconds or self._timeout_seconds
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 "https://api.openai.com/v1/responses",
                 headers={"Authorization": f"Bearer {self._api_key}"},
@@ -253,6 +256,7 @@ class GeminiSongDigitizer:
             prompt=_with_correction(_MEDLEY_PROMPT, correction),
             schema=MEDLEY_OUTPUT_SCHEMA,
             max_output_tokens=32768,
+            timeout_seconds=max(self._timeout_seconds, 240.0),
         )
 
     async def _post_images(
@@ -262,6 +266,7 @@ class GeminiSongDigitizer:
         prompt: str,
         schema: dict,
         max_output_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> str:
         if not self._api_keys:
             raise RuntimeError("The server model API key is not configured.")
@@ -300,8 +305,9 @@ class GeminiSongDigitizer:
                     message = message.replace(secret, "[redacted]")
             return message[:500] or "No provider error message was returned."
 
+        timeout = timeout_seconds or self._timeout_seconds
         last_error: httpx.HTTPStatusError | None = None
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             for attempt in range(len(self._api_keys)):
                 key_index = (self._next_key + attempt) % len(self._api_keys)
                 response = await client.post(
@@ -332,6 +338,8 @@ class GeminiSongDigitizer:
         candidates = result.get("candidates", [])
         if not candidates:
             raise ValueError("The model returned no candidates.")
+        if candidates[0].get("finishReason") == "MAX_TOKENS":
+            raise ValueError("The model output exceeded max tokens and was truncated.")
         parts = candidates[0].get("content", {}).get("parts", [])
         for part in parts:
             if "text" in part:
