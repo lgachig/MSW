@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musicsundayworship/data/ai_trace_repository.dart';
+import 'package:musicsundayworship/data/privacy_consent_repository.dart';
 import 'package:musicsundayworship/features/capture/device_ocr_service.dart';
 import 'package:musicsundayworship/features/capture/ocr_models.dart';
 import 'package:musicsundayworship/features/capture/offline_photo_queue.dart';
@@ -139,6 +140,9 @@ void main() {
           overrides: [
             aiTraceRepositoryProvider.overrideWithValue(
               InMemoryAiTraceRepository(),
+            ),
+            privacyConsentRepositoryProvider.overrideWithValue(
+              InMemoryPrivacyConsentRepository(CloudAiConsentStatus.accepted),
             ),
             photoQueueRepositoryProvider.overrideWithValue(queueRepo),
             remoteDigitizeServiceProvider.overrideWithValue(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/ai_trace_repository.dart';
+import 'privacy_settings_page.dart';
 
 enum _AiActivityFilter { all, remoteOnly, localOnly }
 
@@ -50,7 +51,21 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
     final entriesAsync = ref.watch(aiActivityStreamProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Registro y límites de IA')),
+      appBar: AppBar(
+        title: const Text('Registro y límites de IA'),
+        actions: [
+          IconButton(
+            key: const Key('ai-activity-privacy-button'),
+            tooltip: 'Privacidad e IA',
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacySettingsPage(),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: entriesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) =>

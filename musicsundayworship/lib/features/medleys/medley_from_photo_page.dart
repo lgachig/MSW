@@ -10,6 +10,8 @@ import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
+import '../capture/privacy_consent_dialog.dart';
+import '../capture/privacy_settings_page.dart';
 import '../capture/remote_digitize_service.dart';
 import '../playlists/playlist_dialogs.dart';
 import 'medley_editor_page.dart';
@@ -115,6 +117,22 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
       setState(() => _error = 'Agrega al menos una foto para digitalizar.');
       return;
     }
+
+    final consentOutcome = await ensureCloudAiConsent(context, ref);
+    if (!mounted) return;
+    if (consentOutcome != CloudAiConsentOutcome.accepted) {
+      if (consentOutcome == CloudAiConsentOutcome.deviceOnly) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Modo "Solo en el dispositivo" activado. No se subieron las fotos; usa "Solo OCR en dispositivo".',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _processingAi = true;
       _error = null;
@@ -151,6 +169,12 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
       );
       await _applyCandidates(candidates);
     } on AiDailyLimitException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _processingAi = false;
+        _error = error.message;
+      });
+    } on CloudAiConsentException catch (error) {
       if (!mounted) return;
       setState(() {
         _processingAi = false;
@@ -334,6 +358,18 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Medley desde fotos (IA)'),
+        actions: [
+          IconButton(
+            key: const Key('medley-photo-privacy-button'),
+            tooltip: 'Privacidad e IA',
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacySettingsPage(),
+              ),
+            ),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/database.dart' as db;
+import '../../data/privacy_consent_repository.dart';
 import '../../data/song_repository.dart';
 import 'remote_digitize_service.dart';
 
@@ -290,12 +292,25 @@ class PhotoQueueProcessor {
   PhotoQueueProcessor({
     required this.repository,
     required this.digitizeService,
+    this.consentRepository,
   });
 
   final PhotoQueueRepository repository;
   final RemoteDigitizeService digitizeService;
+  final PrivacyConsentRepository? consentRepository;
   bool _isProcessing = false;
   bool get isProcessing => _isProcessing;
+
+  Future<bool> _hasCloudConsent() async {
+    final consentRepo = consentRepository;
+    if (consentRepo == null) return true;
+    try {
+      final status = await consentRepo.readStatus();
+      return status.allowsCloudUpload;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   static bool isNetworkError(Object e) {
     if (e is SocketException) return true;
@@ -323,6 +338,7 @@ class PhotoQueueProcessor {
 
   Future<int> processPendingQueue() async {
     if (_isProcessing) return 0;
+    if (!await _hasCloudConsent()) return 0;
     _isProcessing = true;
     var successCount = 0;
     try {
@@ -357,6 +373,7 @@ class PhotoQueueProcessor {
   }
 
   Future<bool> retryItem(PhotoQueueItem item) async {
+    if (!await _hasCloudConsent()) return false;
     await repository.updateStatus(item.id, QueueStatus.processing);
     try {
       final result = await digitizeService.digitize(item.filePath);
@@ -389,7 +406,12 @@ final photoQueueRepositoryProvider = Provider<PhotoQueueRepository>((ref) {
 final photoQueueProcessorProvider = Provider<PhotoQueueProcessor>((ref) {
   final repo = ref.watch(photoQueueRepositoryProvider);
   final service = ref.watch(remoteDigitizeServiceProvider);
-  return PhotoQueueProcessor(repository: repo, digitizeService: service);
+  final consentRepo = ref.watch(privacyConsentRepositoryProvider);
+  return PhotoQueueProcessor(
+    repository: repo,
+    digitizeService: service,
+    consentRepository: consentRepo,
+  );
 });
 
 final photoQueueStreamProvider = StreamProvider<List<PhotoQueueItem>>((ref) {
