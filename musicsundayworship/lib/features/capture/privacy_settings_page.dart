@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/privacy_consent_repository.dart';
+import '../../data/theme_repository.dart';
+import '../../theme/app_theme.dart';
 import 'ai_activity_page.dart';
 
 class PrivacySettingsPage extends ConsumerWidget {
@@ -10,10 +12,12 @@ class PrivacySettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final brightness = theme.brightness;
     final statusAsync = ref.watch(cloudAiConsentProvider);
+    final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.system;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacidad y consentimiento de IA')),
+      appBar: AppBar(title: const Text('Apariencia y privacidad')),
       body: statusAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
@@ -22,6 +26,14 @@ class PrivacySettingsPage extends ConsumerWidget {
         data: (current) {
           final isAllowed = current == CloudAiConsentStatus.accepted;
           final isDeviceOnly = current == CloudAiConsentStatus.deviceOnly;
+          final statusPalette = AppTheme.statusTones(
+            brightness,
+            isAllowed
+                ? Colors.green
+                : isDeviceOnly
+                ? Colors.blue
+                : Colors.amber,
+          );
 
           Future<void> selectStatus(CloudAiConsentStatus next) async {
             await ref.read(privacyConsentRepositoryProvider).saveStatus(next);
@@ -31,16 +43,19 @@ class PrivacySettingsPage extends ConsumerWidget {
             );
           }
 
+          Future<void> selectThemeMode(ThemeMode mode) async {
+            await ref.read(themeRepositoryProvider).saveThemeMode(mode);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Tema actualizado: ${mode.spanishLabel}')),
+            );
+          }
+
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Card(
-                key: const Key('ai-privacy-status-card'),
-                color: isAllowed
-                    ? Colors.green.shade50
-                    : isDeviceOnly
-                    ? Colors.blue.shade50
-                    : Colors.amber.shade50,
+                key: const Key('appearance-theme-card'),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -49,24 +64,88 @@ class PrivacySettingsPage extends ConsumerWidget {
                       Row(
                         children: [
                           Icon(
+                            brightness == Brightness.dark
+                                ? Icons.dark_mode
+                                : Icons.brightness_6_outlined,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Apariencia y modo oscuro (poca luz)',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Activa el tema oscuro para escenarios o iglesias con poca luz. También se adapta automáticamente al tamaño de texto del sistema.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Semantics(
+                        label: 'Selector de tema de apariencia',
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<ThemeMode>(
+                            key: const Key('theme-mode-selector'),
+                            segments: const [
+                              ButtonSegment<ThemeMode>(
+                                value: ThemeMode.system,
+                                icon: Icon(Icons.brightness_auto, size: 16),
+                                label: Text('Sistema'),
+                              ),
+                              ButtonSegment<ThemeMode>(
+                                value: ThemeMode.light,
+                                icon: Icon(Icons.light_mode, size: 16),
+                                label: Text('Claro'),
+                              ),
+                              ButtonSegment<ThemeMode>(
+                                value: ThemeMode.dark,
+                                icon: Icon(Icons.dark_mode, size: 16),
+                                label: Text('Oscuro'),
+                              ),
+                            ],
+                            selected: {themeMode},
+                            onSelectionChanged: (selection) =>
+                                selectThemeMode(selection.first),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                key: const Key('ai-privacy-status-card'),
+                color: statusPalette.background,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Icon(
                             isAllowed
                                 ? Icons.cloud_done_outlined
                                 : isDeviceOnly
                                 ? Icons.phonelink_lock_outlined
                                 : Icons.privacy_tip_outlined,
-                            color: isAllowed
-                                ? Colors.green.shade800
-                                : isDeviceOnly
-                                ? Colors.blue.shade800
-                                : Colors.amber.shade900,
+                            color: statusPalette.foreground,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Estado actual de envío de fotos',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          Text(
+                            'Estado actual de envío de fotos',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: statusPalette.foreground,
                             ),
                           ),
                           Chip(
@@ -82,7 +161,10 @@ class PrivacySettingsPage extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text(current.description),
+                      Text(
+                        current.description,
+                        style: TextStyle(color: statusPalette.foreground),
+                      ),
                     ],
                   ),
                 ),
@@ -197,7 +279,9 @@ class _ConsentOptionTile extends StatelessWidget {
       child: ListTile(
         leading: Icon(
           icon,
-          color: selected ? theme.colorScheme.primary : Colors.grey.shade700,
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
         ),
         title: Text(
           title,
@@ -206,7 +290,9 @@ class _ConsentOptionTile extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: Icon(
           selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-          color: selected ? theme.colorScheme.primary : Colors.grey,
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
         ),
         onTap: onTap,
       ),

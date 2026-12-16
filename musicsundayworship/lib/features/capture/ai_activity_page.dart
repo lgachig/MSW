@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/ai_trace_repository.dart';
+import '../../theme/app_theme.dart';
 import 'privacy_settings_page.dart';
 
 enum _AiActivityFilter { all, remoteOnly, localOnly }
@@ -24,25 +25,23 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
     return '$dd/$mm ${dt.year} $hh:$min';
   }
 
-  Color _decisionColor(AiDecision decision, ThemeData theme) =>
-      switch (decision) {
-        AiDecision.aceptada => Colors.green.shade100,
-        AiDecision.editada => Colors.teal.shade100,
-        AiDecision.descartada => Colors.orange.shade100,
-        AiDecision.pendiente => Colors.amber.shade100,
-        AiDecision.bloqueada => Colors.red.shade100,
-        AiDecision.error => theme.colorScheme.errorContainer,
-      };
-
-  Color _decisionTextColor(AiDecision decision, ThemeData theme) =>
-      switch (decision) {
-        AiDecision.aceptada => Colors.green.shade900,
-        AiDecision.editada => Colors.teal.shade900,
-        AiDecision.descartada => Colors.orange.shade900,
-        AiDecision.pendiente => Colors.amber.shade900,
-        AiDecision.bloqueada => Colors.red.shade900,
-        AiDecision.error => theme.colorScheme.onErrorContainer,
-      };
+  ({Color background, Color foreground}) _decisionTones(
+    AiDecision decision,
+    ThemeData theme,
+  ) {
+    final b = theme.brightness;
+    return switch (decision) {
+      AiDecision.aceptada => AppTheme.chipTones(b, Colors.green),
+      AiDecision.editada => AppTheme.chipTones(b, Colors.teal),
+      AiDecision.descartada => AppTheme.chipTones(b, Colors.orange),
+      AiDecision.pendiente => AppTheme.chipTones(b, Colors.amber),
+      AiDecision.bloqueada => AppTheme.chipTones(b, Colors.red),
+      AiDecision.error => (
+        background: theme.colorScheme.errorContainer,
+        foreground: theme.colorScheme.onErrorContainer,
+      ),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +97,14 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
           final ratio = limit <= 0
               ? 1.0
               : (usedToday / limit).clamp(0.0, 1.0);
+          final blockedTones = AppTheme.statusTones(
+            theme.brightness,
+            Colors.red,
+          );
+          final badgeTones = AppTheme.chipTones(
+            theme.brightness,
+            stats.isBlocked ? Colors.red : Colors.green,
+          );
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -105,45 +112,41 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
               Card(
                 key: const Key('ai-daily-usage-card'),
                 color: stats.isBlocked
-                    ? Colors.red.shade50
+                    ? blockedTones.background
                     : theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Icon(
                             stats.isBlocked
                                 ? Icons.block
                                 : Icons.shield_outlined,
                             color: stats.isBlocked
-                                ? Colors.red.shade700
+                                ? blockedTones.foreground
                                 : theme.colorScheme.primary,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Tope diario de IA en la nube',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          Text(
+                            'Tope diario de IA en la nube',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                           Chip(
                             key: const Key('ai-daily-limit-badge'),
-                            backgroundColor: stats.isBlocked
-                                ? Colors.red.shade100
-                                : Colors.green.shade100,
+                            backgroundColor: badgeTones.background,
                             label: Text(
                               stats.isBlocked ? 'Bloqueado hoy' : 'Disponible',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: stats.isBlocked
-                                    ? Colors.red.shade900
-                                    : Colors.green.shade900,
+                                color: badgeTones.foreground,
                               ),
                             ),
                           ),
@@ -214,6 +217,7 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
   }
 
   Widget _buildTraceCard(int index, AiTraceEntry item, ThemeData theme) {
+    final tones = _decisionTones(item.decision, theme);
     return Card(
       key: Key('ai-trace-item-$index'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -222,33 +226,33 @@ class _AiActivityPageState extends ConsumerState<AiActivityPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Icon(
                   item.isRemoteAi ? Icons.cloud_outlined : Icons.memory,
                   size: 18,
                   color: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    item.agentName,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
+                Text(
+                  item.agentName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
                   ),
                 ),
                 Chip(
                   key: Key('ai-trace-decision-$index'),
                   visualDensity: VisualDensity.compact,
-                  backgroundColor: _decisionColor(item.decision, theme),
+                  backgroundColor: tones.background,
                   label: Text(
                     item.decision.label,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: _decisionTextColor(item.decision, theme),
+                      color: tones.foreground,
                     ),
                   ),
                 ),

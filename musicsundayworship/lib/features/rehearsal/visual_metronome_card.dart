@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
 import '../capture/ai_guard_service.dart';
 
 /// Tarjeta de pulso visual y metrónomo de baja latencia sin audio.
@@ -173,14 +174,22 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
 
     if (!mounted) return;
 
+    final dialogTheme = Theme.of(context);
+    final confidenceTones = AppTheme.chipTones(
+      dialogTheme.brightness,
+      suggestion.confidence >= 0.8
+          ? Colors.green
+          : (suggestion.confidence >= 0.5 ? Colors.amber : Colors.grey),
+    );
+
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.auto_awesome, color: Colors.deepPurple),
-            SizedBox(width: 8),
-            Text('Sugerencia de tempo e IA'),
+            Icon(Icons.auto_awesome, color: dialogTheme.colorScheme.primary),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Sugerencia de tempo e IA')),
           ],
         ),
         content: Column(
@@ -197,22 +206,28 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
               children: [
-                const Text('Confianza: ', style: TextStyle(fontWeight: FontWeight.w500)),
+                const Text('Confianza:', style: TextStyle(fontWeight: FontWeight.w500)),
                 Chip(
                   visualDensity: VisualDensity.compact,
-                  label: Text(suggestion.confidenceLabel),
-                  backgroundColor: suggestion.confidence >= 0.8
-                      ? Colors.green.shade100
-                      : (suggestion.confidence >= 0.5 ? Colors.amber.shade100 : Colors.grey.shade200),
+                  label: Text(
+                    suggestion.confidenceLabel,
+                    style: TextStyle(color: confidenceTones.foreground),
+                  ),
+                  backgroundColor: confidenceTones.background,
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
               'Motivo: ${suggestion.reason}',
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              style: TextStyle(
+                color: dialogTheme.colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 12),
             const Text(
@@ -339,7 +354,7 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                 IconButton(
                   key: const Key('suggest-tempo-button'),
                   tooltip: 'Detectar / sugerir con IA',
-                  icon: const Icon(Icons.auto_awesome, color: Colors.deepPurple),
+                  icon: Icon(Icons.auto_awesome, color: theme.colorScheme.primary),
                   onPressed: _suggestFromAi,
                 ),
                 if (widget.song.id != null)
@@ -471,7 +486,9 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                               fontSize: isBeat1 ? 12 : 10,
                               fontWeight: FontWeight.bold,
                               color: isCurrent
-                                  ? Colors.white
+                                  ? (isBeat1
+                                        ? Colors.white
+                                        : theme.colorScheme.onPrimary)
                                   : (isBeat1 ? beatOneColor : theme.hintColor),
                             ),
                           ),
@@ -492,8 +509,16 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                   child: FilledButton.icon(
                     key: const Key('play-metronome-button'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: _isPlaying ? Colors.red.shade700 : theme.colorScheme.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      backgroundColor: _isPlaying
+                          ? Colors.red.shade700
+                          : theme.colorScheme.primary,
+                      foregroundColor: _isPlaying
+                          ? Colors.white
+                          : theme.colorScheme.onPrimary,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 8,
+                      ),
                     ),
                     onPressed: _togglePlay,
                     icon: Icon(_isPlaying ? Icons.stop : Icons.play_arrow),
@@ -506,7 +531,10 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                   child: OutlinedButton.icon(
                     key: const Key('tap-tempo-button'),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 8,
+                      ),
                     ),
                     onPressed: _onTapTempo,
                     icon: const Icon(Icons.touch_app, size: 18),
@@ -518,43 +546,56 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
             const SizedBox(height: 14),
 
             // Controles de ajuste manual de Tempo (BPM)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 6,
               children: [
                 IconButton.filledTonal(
                   key: const Key('bpm-decrement-fast'),
-                  tooltip: '-5 BPM',
+                  tooltip: 'Bajar 5 BPM',
                   visualDensity: VisualDensity.compact,
-                  onPressed: _bpm > VisualMetronome.minBpm ? () => _setBpm(_bpm - 5) : null,
+                  onPressed:
+                      _bpm > VisualMetronome.minBpm ? () => _setBpm(_bpm - 5) : null,
                   icon: const Icon(Icons.fast_rewind, size: 18),
                 ),
                 IconButton.filledTonal(
                   key: const Key('bpm-decrement'),
-                  tooltip: '-1 BPM',
+                  tooltip: 'Bajar 1 BPM',
                   visualDensity: VisualDensity.compact,
-                  onPressed: _bpm > VisualMetronome.minBpm ? () => _setBpm(_bpm - 1) : null,
+                  onPressed:
+                      _bpm > VisualMetronome.minBpm ? () => _setBpm(_bpm - 1) : null,
                   icon: const Icon(Icons.remove, size: 18),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '$_bpm BPM',
-                    key: const Key('bpm-value'),
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Semantics(
+                    label: 'Tempo seleccionado $_bpm BPM',
+                    child: Text(
+                      '$_bpm BPM',
+                      key: const Key('bpm-value'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 20,
+                      ),
+                    ),
                   ),
                 ),
                 IconButton.filledTonal(
                   key: const Key('bpm-increment'),
-                  tooltip: '+1 BPM',
+                  tooltip: 'Subir 1 BPM',
                   visualDensity: VisualDensity.compact,
-                  onPressed: _bpm < VisualMetronome.maxBpm ? () => _setBpm(_bpm + 1) : null,
+                  onPressed:
+                      _bpm < VisualMetronome.maxBpm ? () => _setBpm(_bpm + 1) : null,
                   icon: const Icon(Icons.add, size: 18),
                 ),
                 IconButton.filledTonal(
                   key: const Key('bpm-increment-fast'),
-                  tooltip: '+5 BPM',
+                  tooltip: 'Subir 5 BPM',
                   visualDensity: VisualDensity.compact,
-                  onPressed: _bpm < VisualMetronome.maxBpm ? () => _setBpm(_bpm + 5) : null,
+                  onPressed:
+                      _bpm < VisualMetronome.maxBpm ? () => _setBpm(_bpm + 5) : null,
                   icon: const Icon(Icons.fast_forward, size: 18),
                 ),
               ],
