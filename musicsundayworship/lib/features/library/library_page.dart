@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/song_repository.dart';
 import '../capture/ai_activity_page.dart';
 import '../capture/offline_photo_queue.dart';
+import '../capture/privacy_consent_dialog.dart';
+import '../capture/privacy_settings_page.dart';
 import '../medleys/medleys_page.dart';
 import '../playlists/playlists_page.dart';
 import '../songs/song_detail_page.dart';
@@ -123,10 +125,22 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           IconButton(
             key: const Key('open-ai-activity-button'),
             tooltip: 'Registro y límites de IA',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.analytics_outlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const AiActivityPage(),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('open-privacy-settings-button'),
+            tooltip: 'Privacidad e IA',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacySettingsPage(),
               ),
             ),
           ),
@@ -472,8 +486,22 @@ class _OfflineQueueSection extends ConsumerWidget {
                   key: const Key('sync-queue-button'),
                   tooltip: 'Sincronizar cola',
                   icon: const Icon(Icons.sync),
-                  onPressed: () {
-                    ref.read(photoQueueProcessorProvider).processPendingQueue();
+                  onPressed: () async {
+                    final outcome = await ensureCloudAiConsent(context, ref);
+                    if (outcome == CloudAiConsentOutcome.accepted) {
+                      await ref
+                          .read(photoQueueProcessorProvider)
+                          .processPendingQueue();
+                    } else if (context.mounted &&
+                        outcome == CloudAiConsentOutcome.deviceOnly) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Modo "Solo en el dispositivo" activo. La cola no se subirá a la nube.',
+                          ),
+                        ),
+                      );
+                    }
                   },
                 ),
               ],
@@ -593,7 +621,12 @@ class _QueueItemTile extends ConsumerWidget {
               key: Key('retry-queue-item-${item.id}'),
               icon: const Icon(Icons.replay, size: 20),
               tooltip: 'Reintentar',
-              onPressed: () => ref.read(photoQueueProcessorProvider).retryItem(item),
+              onPressed: () async {
+                final outcome = await ensureCloudAiConsent(context, ref);
+                if (outcome == CloudAiConsentOutcome.accepted) {
+                  await ref.read(photoQueueProcessorProvider).retryItem(item);
+                }
+              },
             ),
           IconButton(
             key: Key('delete-queue-item-${item.id}'),

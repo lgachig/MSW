@@ -105,6 +105,15 @@ class AiActivityLogs extends Table {
   DateTimeColumn get decidedAt => dateTime().nullable()();
 }
 
+class AppPreferences extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 @DriftDatabase(
   tables: [
     Songs,
@@ -117,13 +126,14 @@ class AiActivityLogs extends Table {
     PlaylistItems,
     Medleys,
     AiActivityLogs,
+    AppPreferences,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -150,6 +160,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 8) {
         await m.createTable(aiActivityLogs);
+      }
+      if (from < 9) {
+        await m.createTable(appPreferences);
       }
     },
   );

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/database.dart';
 import 'package:musicsundayworship/data/medley_repository.dart';
+import 'package:musicsundayworship/data/privacy_consent_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/features/capture/device_ocr_service.dart';
 import 'package:musicsundayworship/features/capture/ocr_models.dart';
@@ -332,6 +333,9 @@ Cuan grande es Él
       overrides: [
         aiTraceRepositoryProvider.overrideWithValue(
           InMemoryAiTraceRepository(),
+        ),
+        privacyConsentRepositoryProvider.overrideWithValue(
+          InMemoryPrivacyConsentRepository(CloudAiConsentStatus.accepted),
         ),
         songRepositoryProvider.overrideWithValue(songRepo),
         medleyRepositoryProvider.overrideWithValue(medleyRepo),

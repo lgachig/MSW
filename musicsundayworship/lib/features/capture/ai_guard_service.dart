@@ -5,7 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../data/ai_trace_repository.dart';
+import '../../data/privacy_consent_repository.dart';
 import 'remote_digitize_service.dart';
+
+/// Raised when the user has not granted consent to upload images to the cloud.
+class CloudAiConsentException extends DigitizeException {
+  const CloudAiConsentException()
+    : super(
+        'No se enviará ninguna foto a la nube sin tu consentimiento. Usa OCR en el dispositivo o habilita la IA en Privacidad.',
+      );
+}
 
 /// Raised when the daily remote AI request limit has been reached.
 class AiDailyLimitException extends DigitizeException {
@@ -26,17 +35,21 @@ class AiGuardService {
   AiGuardService({
     required this.traceRepository,
     required this.dailyLimit,
+    this.consentRepository,
     this.backoffDelays = const [Duration(seconds: 1), Duration(seconds: 2)],
     Future<void> Function(Duration delay)? wait,
   }) : _wait = wait ?? Future<void>.delayed;
 
   final AiTraceRepository traceRepository;
   final int dailyLimit;
+  final PrivacyConsentRepository? consentRepository;
   final List<Duration> backoffDelays;
   final Future<void> Function(Duration delay) _wait;
 
   static bool isTransientError(Object error) {
-    if (error is AiDailyLimitException) return false;
+    if (error is AiDailyLimitException || error is CloudAiConsentException) {
+      return false;
+    }
     if (error is TimeoutException || error is http.ClientException) {
       return true;
     }
@@ -89,6 +102,28 @@ class AiGuardService {
     required Future<T> Function() action,
     required String Function(T result) summarizeOutput,
   }) async {
+    if (consentRepository != null) {
+      final consent = await _safeTraceCall(
+        () => consentRepository!.readStatus(),
+        CloudAiConsentStatus.undecided,
+      );
+      if (!consent.allowsCloudUpload) {
+        await _safeTraceCall<void>(
+          () => traceRepository.recordProposal(
+            agentName: agentName,
+            inputSummary: inputSummary,
+            outputSummary:
+                'Bloqueado: sin consentimiento para enviar imágenes a la nube',
+            decision: AiDecision.bloqueada,
+            isRemoteAi: false,
+            errorMessage: 'Consentimiento de nube: ${consent.label}.',
+          ),
+          null,
+        );
+        throw const CloudAiConsentException();
+      }
+    }
+
     final stats = await _safeTraceCall(
       () => traceRepository.getDailyUsage(dailyLimit: dailyLimit),
       AiUsageStats(usedToday: 0, dailyLimit: dailyLimit, totalProposals: 0),
@@ -196,5 +231,10 @@ class AiGuardService {
 final aiGuardServiceProvider = Provider<AiGuardService>((ref) {
   final repo = ref.watch(aiTraceRepositoryProvider);
   final limit = ref.watch(aiDailyLimitProvider);
-  return AiGuardService(traceRepository: repo, dailyLimit: limit);
+  final consentRepo = ref.watch(privacyConsentRepositoryProvider);
+  return AiGuardService(
+    traceRepository: repo,
+    dailyLimit: limit,
+    consentRepository: consentRepo,
+  );
 });

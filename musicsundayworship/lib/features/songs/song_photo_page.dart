@@ -10,6 +10,8 @@ import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/ocr_models.dart';
 import '../capture/offline_photo_queue.dart';
+import '../capture/privacy_consent_dialog.dart';
+import '../capture/privacy_settings_page.dart';
 import '../capture/remote_digitize_service.dart';
 import '../../music_engine/music_key_detector.dart';
 import 'song_editor_page.dart';
@@ -62,7 +64,21 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Digitalizar desde foto')),
+    appBar: AppBar(
+      title: const Text('Digitalizar desde foto'),
+      actions: [
+        IconButton(
+          key: const Key('song-photo-privacy-button'),
+          tooltip: 'Privacidad e IA',
+          icon: const Icon(Icons.privacy_tip_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const PrivacySettingsPage(),
+            ),
+          ),
+        ),
+      ],
+    ),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -373,6 +389,21 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
     final path = _croppedPath;
     if (path == null) return;
 
+    final consentOutcome = await ensureCloudAiConsent(context, ref);
+    if (!mounted) return;
+    if (consentOutcome != CloudAiConsentOutcome.accepted) {
+      if (consentOutcome == CloudAiConsentOutcome.deviceOnly) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Modo "Solo en el dispositivo" activado. No se envió la foto a la nube; usa OCR local.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _aiProcessing = true;
       _error = null;
@@ -407,6 +438,8 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
         _aiProcessing = false;
       });
     } on AiDailyLimitException catch (error) {
+      _setError(error.message);
+    } on CloudAiConsentException catch (error) {
       _setError(error.message);
     } on DigitizeException catch (error) {
       if (PhotoQueueProcessor.isNetworkError(error)) {
