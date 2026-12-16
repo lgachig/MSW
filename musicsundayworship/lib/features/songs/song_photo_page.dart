@@ -14,6 +14,7 @@ import '../capture/privacy_consent_dialog.dart';
 import '../capture/privacy_settings_page.dart';
 import '../capture/remote_digitize_service.dart';
 import '../../music_engine/music_key_detector.dart';
+import '../../theme/app_theme.dart';
 import 'song_editor_page.dart';
 import 'song_review_correction_page.dart';
 
@@ -164,66 +165,82 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
           const SizedBox(height: 12),
         ],
         if (_ocrDocument != null) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.green.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.green.shade200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Builder(
+            builder: (context) {
+              final theme = Theme.of(context);
+              final ocrTones = AppTheme.statusTones(
+                theme.brightness,
+                Colors.green,
+              );
+              return Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: ocrTones.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: ocrTones.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.check_circle, color: Colors.green.shade700),
-                    const SizedBox(width: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.check_circle, color: ocrTones.foreground),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'OCR completado (${_ocrDocument!.lines.length} líneas detectadas)',
+                            style: TextStyle(
+                              color: ocrTones.foreground,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      'OCR completado (${_ocrDocument!.lines.length} líneas detectadas)',
-                      style: TextStyle(
-                        color: Colors.green.shade900,
-                        fontWeight: FontWeight.bold,
+                      'Líneas con acordes: ${_ocrDocument!.processedLines.where((l) => l.isChordLine).length}',
+                      style: TextStyle(color: ocrTones.foreground),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
+                      child: Text(
+                        _ocrDocument!.toChordOverLyricText(),
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const Key('open-in-editor'),
+                      onPressed: _openInEditor,
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('Abrir en el editor de canción'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Líneas con acordes: ${_ocrDocument!.processedLines.where((l) => l.isChordLine).length}',
-                  style: TextStyle(color: Colors.green.shade900),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Text(
-                    _ocrDocument!.toChordOverLyricText(),
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  key: const Key('open-in-editor'),
-                  onPressed: _openInEditor,
-                  icon: const Icon(Icons.edit_note),
-                  label: const Text('Abrir en el editor de canción'),
-                ),
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 16),
         ],
         if (_digitizedSong != null) ...[
           Card(
             key: const Key('ai-result'),
-            color: Colors.blue.shade50,
+            color: AppTheme.statusTones(
+              Theme.of(context).brightness,
+              Colors.blue,
+            ).background,
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -567,24 +584,35 @@ class DigitizedSongChordReview extends StatelessWidget {
           runSpacing: 0,
           children: [
             for (final (index, chord) in song.chords.indexed)
-              _buildChordReviewChip(chord, index),
+              _buildChordReviewChip(context, chord, index),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildChordReviewChip(DigitizedChord chord, int index) {
+  Widget _buildChordReviewChip(
+    BuildContext context,
+    DigitizedChord chord,
+    int index,
+  ) {
     final isValid = chord.isValid;
+    final tones = AppTheme.chipTones(
+      Theme.of(context).brightness,
+      isValid ? Colors.green : Colors.red,
+    );
     return Chip(
       key: Key('chord-review-$index'),
       avatar: Icon(
         isValid ? Icons.check_circle : Icons.warning_amber_rounded,
-        color: isValid ? Colors.green.shade800 : Colors.red.shade800,
+        color: tones.foreground,
         size: 18,
       ),
-      backgroundColor: isValid ? Colors.green.shade100 : Colors.red.shade100,
-      label: Text(isValid ? chord.chord : '${chord.chord} · revisar'),
+      backgroundColor: tones.background,
+      label: Text(
+        isValid ? chord.chord : '${chord.chord} · revisar',
+        style: TextStyle(color: tones.foreground),
+      ),
       visualDensity: VisualDensity.compact,
     );
   }

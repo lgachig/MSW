@@ -5,6 +5,7 @@ import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/medley_repository.dart';
 import 'package:musicsundayworship/data/privacy_consent_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
+import 'package:musicsundayworship/data/theme_repository.dart';
 import 'package:musicsundayworship/features/capture/ai_guard_service.dart';
 import 'package:musicsundayworship/features/capture/device_ocr_service.dart';
 import 'package:musicsundayworship/features/capture/ocr_models.dart';
@@ -305,8 +306,10 @@ void main() {
           CloudAiConsentStatus.undecided,
         );
         final queueRepo = InMemoryPhotoQueueRepository();
+        final themeRepo = InMemoryThemeRepository();
         addTearDown(consentRepo.dispose);
         addTearDown(queueRepo.dispose);
+        addTearDown(themeRepo.dispose);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -314,6 +317,7 @@ void main() {
               songRepositoryProvider.overrideWithValue(_EmptySongRepo()),
               photoQueueRepositoryProvider.overrideWithValue(queueRepo),
               privacyConsentRepositoryProvider.overrideWithValue(consentRepo),
+              themeRepositoryProvider.overrideWithValue(themeRepo),
             ],
             child: const MaterialApp(home: LibraryPage()),
           ),
@@ -326,6 +330,10 @@ void main() {
         expect(find.byType(PrivacySettingsPage), findsOneWidget);
         expect(find.text('Sin decidir'), findsOneWidget);
 
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('consent-option-device-only')),
+          200,
+        );
         await tester.tap(find.byKey(const Key('consent-option-device-only')));
         await tester.pumpAndSettle();
         expect(
@@ -333,12 +341,18 @@ void main() {
           CloudAiConsentStatus.deviceOnly,
         );
 
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('consent-option-accepted')),
+          200,
+        );
         await tester.tap(find.byKey(const Key('consent-option-accepted')));
         await tester.pumpAndSettle();
         expect(await consentRepo.readStatus(), CloudAiConsentStatus.accepted);
 
-        await tester.drag(find.byType(ListView), const Offset(0, -200));
-        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('consent-option-undecided')),
+          200,
+        );
         await tester.tap(find.byKey(const Key('consent-option-undecided')));
         await tester.pumpAndSettle();
         expect(await consentRepo.readStatus(), CloudAiConsentStatus.undecided);

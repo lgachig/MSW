@@ -100,11 +100,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Biblioteca'),
+        title: const Text('Biblioteca', overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             key: const Key('open-playlists-button'),
             tooltip: 'Playlists por servicio',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.queue_music),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -115,6 +116,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           IconButton(
             key: const Key('open-medleys-button'),
             tooltip: 'Medleys',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.library_music),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -135,7 +137,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           ),
           IconButton(
             key: const Key('open-privacy-settings-button'),
-            tooltip: 'Privacidad e IA',
+            tooltip: 'Apariencia y privacidad',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.privacy_tip_outlined),
             onPressed: () => Navigator.of(context).push(
@@ -147,6 +149,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
           IconButton(
             key: const Key('library-camera-button'),
             tooltip: 'Digitalizar desde foto',
+            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.document_scanner),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -530,45 +533,54 @@ class _QueueItemTile extends ConsumerWidget {
 
   final PhotoQueueItem item;
 
-  Color _statusColor() => switch (item.status) {
-    QueueStatus.pending => Colors.amber.shade800,
-    QueueStatus.processing => Colors.blue.shade700,
-    QueueStatus.ready => Colors.green.shade700,
-    QueueStatus.error => Colors.red.shade700,
+  Color _statusColor(Brightness brightness) => switch (item.status) {
+    QueueStatus.pending =>
+      brightness == Brightness.dark ? Colors.amber.shade300 : Colors.amber.shade800,
+    QueueStatus.processing =>
+      brightness == Brightness.dark ? Colors.blue.shade300 : Colors.blue.shade700,
+    QueueStatus.ready =>
+      brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade700,
+    QueueStatus.error =>
+      brightness == Brightness.dark ? Colors.red.shade300 : Colors.red.shade700,
   };
 
-  Widget _statusIcon() => switch (item.status) {
-    QueueStatus.pending => Icon(
-      Icons.hourglass_empty,
-      color: _statusColor(),
-      size: 20,
-      key: Key('status-pending-${item.id}'),
-    ),
-    QueueStatus.processing => SizedBox(
-      width: 18,
-      height: 18,
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        valueColor: AlwaysStoppedAnimation(_statusColor()),
-        key: Key('status-processing-${item.id}'),
+  Widget _statusIcon(Brightness brightness) {
+    final color = _statusColor(brightness);
+    return switch (item.status) {
+      QueueStatus.pending => Icon(
+        Icons.hourglass_empty,
+        color: color,
+        size: 20,
+        key: Key('status-pending-${item.id}'),
       ),
-    ),
-    QueueStatus.ready => Icon(
-      Icons.check_circle,
-      color: _statusColor(),
-      size: 20,
-      key: Key('status-ready-${item.id}'),
-    ),
-    QueueStatus.error => Icon(
-      Icons.error_outline,
-      color: _statusColor(),
-      size: 20,
-      key: Key('status-error-${item.id}'),
-    ),
-  };
+      QueueStatus.processing => SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          valueColor: AlwaysStoppedAnimation(color),
+          key: Key('status-processing-${item.id}'),
+        ),
+      ),
+      QueueStatus.ready => Icon(
+        Icons.check_circle,
+        color: color,
+        size: 20,
+        key: Key('status-ready-${item.id}'),
+      ),
+      QueueStatus.error => Icon(
+        Icons.error_outline,
+        color: color,
+        size: 20,
+        key: Key('status-error-${item.id}'),
+      ),
+    };
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brightness = Theme.of(context).brightness;
+    final statusColor = _statusColor(brightness);
     final title = item.songTitle?.isNotEmpty == true
         ? item.songTitle!
         : 'Foto #${item.id}';
@@ -580,11 +592,11 @@ class _QueueItemTile extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _statusColor().withValues(alpha: 0.3)),
+        border: Border.all(color: statusColor.withValues(alpha: 0.45)),
       ),
       child: Row(
         children: [
-          _statusIcon(),
+          _statusIcon(brightness),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -600,7 +612,7 @@ class _QueueItemTile extends ConsumerWidget {
                       : 'Estado: ${item.status.label}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: _statusColor(),
+                    color: statusColor,
                   ),
                 ),
               ],

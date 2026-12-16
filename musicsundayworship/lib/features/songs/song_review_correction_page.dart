@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_key_detector.dart';
+import '../../theme/app_theme.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/offline_photo_queue.dart';
 import '../capture/remote_digitize_service.dart';
@@ -437,30 +438,41 @@ class _SongReviewCorrectionPageState
       'Am', 'Em', 'Bm', 'Dm', 'F#m'
     ];
 
+    final brightness = Theme.of(context).brightness;
+    final keyChipTones = AppTheme.chipTones(
+      brightness,
+      isMatching ? Colors.green : Colors.blue,
+    );
+    final tonalityBannerTones = AppTheme.statusTones(
+      brightness,
+      isMatching ? Colors.green : Colors.amber,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             const Text('Tono *', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(width: 8),
             Chip(
               key: const Key('ai-badge-key'),
               avatar: Icon(
                 isMatching ? Icons.check_circle : Icons.auto_awesome,
                 size: 14,
-                color: isMatching ? Colors.green.shade800 : Colors.blue.shade800,
+                color: keyChipTones.foreground,
               ),
               label: Text(
                 isMatching ? 'Armonía verificada' : 'IA / Armonía',
                 style: TextStyle(
-                  color: isMatching ? Colors.green.shade900 : Colors.blue.shade900,
+                  color: keyChipTones.foreground,
                   fontSize: 12,
                 ),
               ),
               visualDensity: VisualDensity.compact,
-              backgroundColor:
-                  isMatching ? Colors.green.shade100 : Colors.blue.shade100,
+              backgroundColor: keyChipTones.background,
             ),
           ],
         ),
@@ -505,20 +517,16 @@ class _SongReviewCorrectionPageState
           ),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: isMatching ? Colors.green.shade50 : Colors.amber.shade50,
+            color: tonalityBannerTones.background,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color:
-                  isMatching ? Colors.green.shade300 : Colors.amber.shade400,
-            ),
+            border: Border.all(color: tonalityBannerTones.border),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 isMatching ? Icons.check_circle : Icons.warning_amber_rounded,
-                color:
-                    isMatching ? Colors.green.shade700 : Colors.amber.shade900,
+                color: tonalityBannerTones.foreground,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -533,9 +541,7 @@ class _SongReviewCorrectionPageState
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        color: isMatching
-                            ? Colors.green.shade900
-                            : Colors.amber.shade900,
+                        color: tonalityBannerTones.foreground,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -543,9 +549,7 @@ class _SongReviewCorrectionPageState
                       verification.explanation,
                       style: TextStyle(
                         fontSize: 12,
-                        color: isMatching
-                            ? Colors.green.shade800
-                            : Colors.amber.shade900,
+                        color: tonalityBannerTones.foreground,
                       ),
                     ),
                   ],
@@ -589,6 +593,10 @@ class _SongReviewCorrectionPageState
   }
 
   Widget _buildEditorPanel() {
+    final brightness = Theme.of(context).brightness;
+    final bannerTones = AppTheme.statusTones(brightness, Colors.blue);
+    final badgeTones = AppTheme.chipTones(brightness, Colors.blue);
+
     return Form(
       key: _formKey,
       child: ListView(
@@ -599,13 +607,13 @@ class _SongReviewCorrectionPageState
             key: const Key('ai-suggestion-banner'),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.blue.shade50,
+              color: bannerTones.background,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue.shade200),
+              border: Border.all(color: bannerTones.border),
             ),
             child: Row(
               children: [
-                Icon(Icons.auto_awesome, color: Colors.blue.shade700),
+                Icon(Icons.auto_awesome, color: bannerTones.foreground),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -614,14 +622,14 @@ class _SongReviewCorrectionPageState
                       Text(
                         'Resultado sugerido por IA',
                         style: TextStyle(
-                          color: Colors.blue.shade900,
+                          color: bannerTones.foreground,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
                         'Compara contra la foto, corrige cualquier letra o acorde y confirma para guardar.',
                         style: TextStyle(
-                          color: Colors.blue.shade800,
+                          color: bannerTones.foreground,
                           fontSize: 12,
                         ),
                       ),
@@ -634,16 +642,18 @@ class _SongReviewCorrectionPageState
           const SizedBox(height: 16),
 
           // Título con etiqueta IA
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const Text('Título *', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(width: 8),
               Chip(
                 key: const Key('ai-badge-title'),
-                avatar: const Icon(Icons.auto_awesome, size: 14),
-                label: const Text('Sugerido por IA'),
+                avatar: Icon(Icons.auto_awesome, size: 14, color: badgeTones.foreground),
+                label: Text('Sugerido por IA', style: TextStyle(color: badgeTones.foreground)),
                 visualDensity: VisualDensity.compact,
-                backgroundColor: Colors.blue.shade100,
+                backgroundColor: badgeTones.background,
               ),
             ],
           ),
@@ -711,9 +721,12 @@ class _SongReviewCorrectionPageState
                       ),
                       Chip(
                         key: const Key('ai-chords-badge'),
-                        label: Text('${widget.digitizedSong.chordCount} acordes'),
+                        label: Text(
+                          '${widget.digitizedSong.chordCount} acordes',
+                          style: TextStyle(color: badgeTones.foreground),
+                        ),
                         visualDensity: VisualDensity.compact,
-                        backgroundColor: Colors.blue.shade100,
+                        backgroundColor: badgeTones.background,
                       ),
                     ],
                   ),
@@ -736,10 +749,10 @@ class _SongReviewCorrectionPageState
               ),
               Chip(
                 key: const Key('ai-badge-lyrics'),
-                avatar: const Icon(Icons.auto_awesome, size: 14),
-                label: const Text('Texto IA'),
+                avatar: Icon(Icons.auto_awesome, size: 14, color: badgeTones.foreground),
+                label: Text('Texto IA', style: TextStyle(color: badgeTones.foreground)),
                 visualDensity: VisualDensity.compact,
-                backgroundColor: Colors.blue.shade100,
+                backgroundColor: badgeTones.background,
               ),
             ],
           ),
@@ -770,11 +783,12 @@ class _SongReviewCorrectionPageState
   }
 
   Widget _buildBottomActions() {
+    final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(top: BorderSide(color: Colors.grey.shade300)),
+        color: theme.colorScheme.surface,
+        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
       ),
       child: Row(
         children: [
@@ -784,7 +798,7 @@ class _SongReviewCorrectionPageState
             icon: const Icon(Icons.close),
             label: const Text('Descartar'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.red.shade700,
+              foregroundColor: theme.colorScheme.error,
             ),
           ),
           const Spacer(),

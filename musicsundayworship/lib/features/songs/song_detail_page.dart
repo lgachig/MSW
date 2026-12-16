@@ -325,9 +325,12 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
                       icon: const Icon(Icons.arrow_downward),
                     ),
                     Expanded(
-                      child: Text(
-                        '$_semitones semitonos',
-                        textAlign: TextAlign.center,
+                      child: Semantics(
+                        label: 'Transposición actual $_semitones semitonos',
+                        child: Text(
+                          '$_semitones semitonos',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -387,6 +390,7 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
         if (_selectedStructure != null) ...[
           Builder(
             builder: (context) {
+              final brightness = Theme.of(context).brightness;
               final dropdownStructures = _deduplicateStructures(_structures);
               final dropdownValue = _resolveStructureInList(
                 dropdownStructures,
@@ -454,16 +458,23 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
                               visualDensity: VisualDensity.compact,
                               backgroundColor: SectionStyle.backgroundColor(
                                 item.type,
+                                brightness: brightness,
                               ),
                               side: BorderSide(
-                                color: SectionStyle.borderColor(item.type),
+                                color: SectionStyle.borderColor(
+                                  item.type,
+                                  brightness: brightness,
+                                ),
                               ),
                               label: Text(
                                 item.repeatCount > 1
                                     ? '${item.name} (${item.repeatCount}x)'
                                     : item.name,
                                 style: TextStyle(
-                                  color: SectionStyle.textColor(item.type),
+                                  color: SectionStyle.textColor(
+                                    item.type,
+                                    brightness: brightness,
+                                  ),
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -687,19 +698,20 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
   }
 
   Widget _buildSectionCard(SongSection section) {
+    final brightness = Theme.of(context).brightness;
     final headerInfo = LyricsStructureSuggester.matchHeader(section.name);
     final displayName = headerInfo?.rawName ??
         (section.name.trim().isEmpty ? 'Sección' : section.name);
     final type = headerInfo?.type ?? SectionType.fromString(section.name);
-    final borderColor = SectionStyle.borderColor(type);
-    final bgColor = SectionStyle.backgroundColor(type);
-    final textColor = SectionStyle.textColor(type);
+    final borderColor = SectionStyle.borderColor(type, brightness: brightness);
+    final bgColor = SectionStyle.backgroundColor(type, brightness: brightness);
+    final textColor = SectionStyle.textColor(type, brightness: brightness);
 
     return Container(
       key: Key('section-card-${section.position}'),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: bgColor.withValues(alpha: 0.35),
+        color: bgColor.withValues(alpha: brightness == Brightness.dark ? 0.45 : 0.35),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderColor.withValues(alpha: 0.8), width: 1.5),
       ),
@@ -716,12 +728,14 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
               children: [
                 Icon(SectionStyle.icon(type), size: 16, color: textColor),
                 const SizedBox(width: 8),
-                Text(
-                  displayName,
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
+                Expanded(
+                  child: Text(
+                    displayName,
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ],

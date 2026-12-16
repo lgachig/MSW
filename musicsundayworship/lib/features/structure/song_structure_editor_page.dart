@@ -6,42 +6,56 @@ import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../capture/ai_guard_service.dart';
 
-/// Provides distinct colors and icons for each musical section type.
+/// Provides distinct colors and icons for each musical section type across
+/// light and dark themes with accessible foreground contrast.
 class SectionStyle {
   const SectionStyle._();
 
-  static Color backgroundColor(SectionType type) => switch (type) {
-    SectionType.intro => Colors.teal.shade50,
-    SectionType.verso => Colors.blue.shade50,
-    SectionType.precoro => Colors.purple.shade50,
-    SectionType.coro => Colors.amber.shade50,
-    SectionType.puente => Colors.green.shade50,
-    SectionType.interludio => Colors.indigo.shade50,
-    SectionType.finalSection => Colors.red.shade50,
-    SectionType.otro => Colors.grey.shade100,
+  static MaterialColor _swatch(SectionType type) => switch (type) {
+    SectionType.intro => Colors.teal,
+    SectionType.verso => Colors.blue,
+    SectionType.precoro => Colors.purple,
+    SectionType.coro => Colors.amber,
+    SectionType.puente => Colors.green,
+    SectionType.interludio => Colors.indigo,
+    SectionType.finalSection => Colors.red,
+    SectionType.otro => Colors.grey,
   };
 
-  static Color borderColor(SectionType type) => switch (type) {
-    SectionType.intro => Colors.teal.shade300,
-    SectionType.verso => Colors.blue.shade300,
-    SectionType.precoro => Colors.purple.shade300,
-    SectionType.coro => Colors.amber.shade500,
-    SectionType.puente => Colors.green.shade400,
-    SectionType.interludio => Colors.indigo.shade300,
-    SectionType.finalSection => Colors.red.shade300,
-    SectionType.otro => Colors.grey.shade400,
-  };
+  static Color backgroundColor(
+    SectionType type, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final swatch = _swatch(type);
+    if (brightness == Brightness.dark) {
+      return swatch.shade900.withValues(alpha: 0.48);
+    }
+    return type == SectionType.otro ? Colors.grey.shade100 : swatch.shade50;
+  }
 
-  static Color textColor(SectionType type) => switch (type) {
-    SectionType.intro => Colors.teal.shade900,
-    SectionType.verso => Colors.blue.shade900,
-    SectionType.precoro => Colors.purple.shade900,
-    SectionType.coro => Colors.amber.shade900,
-    SectionType.puente => Colors.green.shade900,
-    SectionType.interludio => Colors.indigo.shade900,
-    SectionType.finalSection => Colors.red.shade900,
-    SectionType.otro => Colors.grey.shade900,
-  };
+  static Color borderColor(
+    SectionType type, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final swatch = _swatch(type);
+    if (brightness == Brightness.dark) {
+      return swatch.shade400.withValues(alpha: 0.78);
+    }
+    return switch (type) {
+      SectionType.coro => Colors.amber.shade500,
+      SectionType.puente => Colors.green.shade400,
+      SectionType.otro => Colors.grey.shade400,
+      _ => swatch.shade300,
+    };
+  }
+
+  static Color textColor(
+    SectionType type, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final swatch = _swatch(type);
+    return brightness == Brightness.dark ? swatch.shade100 : swatch.shade900;
+  }
 
   static IconData icon(SectionType type) => switch (type) {
     SectionType.intro => Icons.play_circle_outline,
@@ -595,7 +609,10 @@ class _SongStructureEditorPageState
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.auto_awesome, color: Colors.deepPurple),
+                        Icon(
+                          Icons.auto_awesome,
+                          color: Theme.of(ctx).colorScheme.primary,
+                        ),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
@@ -608,15 +625,19 @@ class _SongStructureEditorPageState
                         ),
                         IconButton(
                           key: const Key('close-suggestion-modal'),
+                          tooltip: 'Cerrar sugerencia',
                           icon: const Icon(Icons.close),
                           onPressed: () => Navigator.pop(bottomSheetContext),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Pega o edita la letra para detectar automáticamente estrofas, coros, pre-coros y puentes.',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -642,19 +663,23 @@ class _SongStructureEditorPageState
                         key: const Key('proposal-summary-card'),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.deepPurple.shade50,
+                          color: Theme.of(ctx).colorScheme.primaryContainer
+                              .withValues(alpha: 0.45),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.deepPurple.shade200),
+                          border: Border.all(
+                            color: Theme.of(ctx).colorScheme.primary
+                                .withValues(alpha: 0.4),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lightbulb,
                                   size: 16,
-                                  color: Colors.deepPurple,
+                                  color: Theme.of(ctx).colorScheme.primary,
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
@@ -664,7 +689,9 @@ class _SongStructureEditorPageState
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.deepPurple.shade900,
+                                      color: Theme.of(ctx)
+                                          .colorScheme
+                                          .onPrimaryContainer,
                                     ),
                                   ),
                                 ),
@@ -680,19 +707,31 @@ class _SongStructureEditorPageState
                                   Chip(
                                     visualDensity: VisualDensity.compact,
                                     backgroundColor:
-                                        SectionStyle.backgroundColor(it.type),
+                                        SectionStyle.backgroundColor(
+                                          it.type,
+                                          brightness: Theme.of(ctx).brightness,
+                                        ),
                                     side: BorderSide(
-                                      color: SectionStyle.borderColor(it.type),
+                                      color: SectionStyle.borderColor(
+                                        it.type,
+                                        brightness: Theme.of(ctx).brightness,
+                                      ),
                                     ),
                                     avatar: Icon(
                                       SectionStyle.icon(it.type),
                                       size: 14,
-                                      color: SectionStyle.textColor(it.type),
+                                      color: SectionStyle.textColor(
+                                        it.type,
+                                        brightness: Theme.of(ctx).brightness,
+                                      ),
                                     ),
                                     label: Text(
                                       it.name,
                                       style: TextStyle(
-                                        color: SectionStyle.textColor(it.type),
+                                        color: SectionStyle.textColor(
+                                          it.type,
+                                          brightness: Theme.of(ctx).brightness,
+                                        ),
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -708,9 +747,9 @@ class _SongStructureEditorPageState
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           proposal.explanation,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Colors.black45,
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -887,9 +926,11 @@ class _SongStructureEditorPageState
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              color: Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade300),
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -898,9 +939,14 @@ class _SongStructureEditorPageState
                   children: [
                     const Icon(Icons.playlist_play, size: 18),
                     const SizedBox(width: 6),
-                    Text(
-                      'Secuencia expandida (${expandedSections.length} bloques):',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    Expanded(
+                      child: Text(
+                        'Secuencia expandida (${expandedSections.length} bloques):',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -912,7 +958,11 @@ class _SongStructureEditorPageState
                       for (var i = 0; i < expandedSections.length; i++) ...[
                         _buildPreviewChip(expandedSections[i]),
                         if (i < expandedSections.length - 1)
-                          Icon(Icons.chevron_right, size: 16, color: Colors.grey.shade500),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 16,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                       ],
                     ],
                   ),
@@ -926,7 +976,10 @@ class _SongStructureEditorPageState
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(
               children: [
-                const Text('Agregar:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const Text(
+                  'Agregar:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: SingleChildScrollView(
@@ -935,21 +988,23 @@ class _SongStructureEditorPageState
                       children: [
                         ActionChip(
                           key: const Key('suggest-from-lyrics-chip'),
-                          avatar: const Icon(
+                          avatar: Icon(
                             Icons.auto_awesome,
                             size: 14,
-                            color: Colors.deepPurple,
+                            color: Theme.of(context).colorScheme.onPrimaryContainer,
                           ),
-                          label: const Text(
+                          label: Text(
                             'Sugerir de letra',
                             style: TextStyle(
-                              color: Colors.deepPurple,
+                              color: Theme.of(context).colorScheme.onPrimaryContainer,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          backgroundColor: Colors.deepPurple.shade50,
-                          side: BorderSide(color: Colors.deepPurple.shade200),
+                          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+                          ),
                           visualDensity: VisualDensity.compact,
                           onPressed: _showSuggestStructureDialog,
                         ),
@@ -978,11 +1033,17 @@ class _SongStructureEditorPageState
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.reorder, size: 48, color: Colors.grey.shade400),
+                        Icon(
+                          Icons.reorder,
+                          size: 48,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           'No hay secciones en la estructura.',
-                          style: TextStyle(color: Colors.grey.shade600),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         const Text('Usa los botones de arriba para agregar.'),
@@ -1006,9 +1067,10 @@ class _SongStructureEditorPageState
   }
 
   Widget _buildPreviewChip(StructureItem item) {
-    final bgColor = SectionStyle.backgroundColor(item.type);
-    final txtColor = SectionStyle.textColor(item.type);
-    final borderColor = SectionStyle.borderColor(item.type);
+    final brightness = Theme.of(context).brightness;
+    final bgColor = SectionStyle.backgroundColor(item.type, brightness: brightness);
+    final txtColor = SectionStyle.textColor(item.type, brightness: brightness);
+    final borderColor = SectionStyle.borderColor(item.type, brightness: brightness);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -1030,200 +1092,220 @@ class _SongStructureEditorPageState
   }
 
   Widget _buildAddButton(SectionType type) {
+    final brightness = Theme.of(context).brightness;
     final keyName = type.name.toLowerCase();
-    final borderColor = SectionStyle.borderColor(type);
-    final bgColor = SectionStyle.backgroundColor(type);
-    final textColor = SectionStyle.textColor(type);
+    final borderColor = SectionStyle.borderColor(type, brightness: brightness);
+    final bgColor = SectionStyle.backgroundColor(type, brightness: brightness);
+    final textColor = SectionStyle.textColor(type, brightness: brightness);
 
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: ActionChip(
-        key: Key('add-section-$keyName'),
-        avatar: Icon(SectionStyle.icon(type), size: 14, color: textColor),
-        label: Text(type.displayName, style: TextStyle(color: textColor, fontSize: 12)),
-        backgroundColor: bgColor,
-        side: BorderSide(color: borderColor),
-        visualDensity: VisualDensity.compact,
-        onPressed: () => _addSection(type),
+      child: Semantics(
+        button: true,
+        label: 'Agregar sección ${type.displayName}',
+        child: ActionChip(
+          key: Key('add-section-$keyName'),
+          avatar: Icon(SectionStyle.icon(type), size: 14, color: textColor),
+          label: Text(
+            type.displayName,
+            style: TextStyle(color: textColor, fontSize: 12),
+          ),
+          backgroundColor: bgColor,
+          side: BorderSide(color: borderColor),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _addSection(type),
+        ),
       ),
     );
   }
 
   Widget _buildStructureCard(StructureItem item, int index) {
-    final bgColor = SectionStyle.backgroundColor(item.type);
-    final borderColor = SectionStyle.borderColor(item.type);
-    final textColor = SectionStyle.textColor(item.type);
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final bgColor = SectionStyle.backgroundColor(item.type, brightness: brightness);
+    final borderColor = SectionStyle.borderColor(item.type, brightness: brightness);
+    final textColor = SectionStyle.textColor(item.type, brightness: brightness);
     final matchingSections = _getMatchingSongSections(item.type);
 
-    return Card(
+    return Semantics(
       key: ValueKey(item.id),
-      elevation: 0,
-      color: bgColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: borderColor, width: 1.5),
-      ),
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            // Drag handle indicator
-            ReorderableDragStartListener(
-              index: index,
-              child: Icon(Icons.drag_indicator, color: Colors.grey.shade600),
-            ),
-            const SizedBox(width: 8),
+      container: true,
+      label: '${item.name}, ${item.type.displayName}, repetir ${item.repeatCount} veces',
+      child: Card(
+        elevation: 0,
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: borderColor, width: 1.5),
+        ),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              // Drag handle indicator
+              ReorderableDragStartListener(
+                index: index,
+                child: Semantics(
+                  label: 'Reordenar ${item.name}',
+                  child: Icon(
+                    Icons.drag_indicator,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
 
-            // Section type icon
-            Icon(SectionStyle.icon(item.type), color: textColor, size: 20),
-            const SizedBox(width: 8),
+              // Section type icon
+              Icon(SectionStyle.icon(item.type), color: textColor, size: 20),
+              const SizedBox(width: 8),
 
-            // Section name & label
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          item.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: textColor,
+              // Section name & label
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: textColor,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      if (matchingSections.length > 1) ...[
-                        PopupMenuButton<String>(
-                          key: Key('switch-section-$index'),
-                          icon: Icon(Icons.arrow_drop_down, color: textColor, size: 20),
-                          tooltip: 'Cambiar a otro ${item.type.displayName.toLowerCase()}',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                          onSelected: (newName) {
-                            if (newName == '__rename__') {
-                              _showChangeSectionNameDialog(index, item);
-                            } else {
-                              setState(() {
-                                _items[index] = item.copyWith(name: newName);
-                              });
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            for (final s in matchingSections)
-                              PopupMenuItem(
-                                value: s.name,
+                        if (matchingSections.length > 1) ...[
+                          PopupMenuButton<String>(
+                            key: Key('switch-section-$index'),
+                            icon: Icon(Icons.arrow_drop_down, color: textColor, size: 20),
+                            tooltip: 'Cambiar a otro ${item.type.displayName.toLowerCase()}',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                            onSelected: (newName) {
+                              if (newName == '__rename__') {
+                                _showChangeSectionNameDialog(index, item);
+                              } else {
+                                setState(() {
+                                  _items[index] = item.copyWith(name: newName);
+                                });
+                              }
+                            },
+                            itemBuilder: (context) => [
+                              for (final s in matchingSections)
+                                PopupMenuItem(
+                                  value: s.name,
+                                  child: Row(
+                                    children: [
+                                      if (s.name == item.name)
+                                        Icon(Icons.check, size: 16, color: textColor)
+                                      else
+                                        const SizedBox(width: 16),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        s.name,
+                                        style: TextStyle(
+                                          fontWeight: s.name == item.name
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              const PopupMenuDivider(),
+                              const PopupMenuItem(
+                                value: '__rename__',
                                 child: Row(
                                   children: [
-                                    if (s.name == item.name)
-                                      Icon(Icons.check, size: 16, color: textColor)
-                                    else
-                                      const SizedBox(width: 16),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      s.name,
-                                      style: TextStyle(
-                                        fontWeight: s.name == item.name
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                      ),
-                                    ),
+                                    Icon(Icons.edit_outlined, size: 16),
+                                    SizedBox(width: 8),
+                                    Text('Cambiar nombre...'),
                                   ],
                                 ),
                               ),
-                            const PopupMenuDivider(),
-                            const PopupMenuItem(
-                              value: '__rename__',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit_outlined, size: 16),
-                                  SizedBox(width: 8),
-                                  Text('Cambiar nombre...'),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                  Text(
-                    item.type.displayName,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: textColor.withValues(alpha: 0.8),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Repetition Controls: [-] [x3] [+]
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    key: Key('decrement-repeat-$index'),
-                    iconSize: 18,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    tooltip: 'Reducir repetición',
-                    icon: const Icon(Icons.remove),
-                    onPressed: item.repeatCount > 1
-                        ? () => _updateRepeatCount(index, item.repeatCount - 1)
-                        : null,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      'x${item.repeatCount}',
-                      key: Key('repeat-count-$index'),
+                    Text(
+                      item.type.displayName,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: textColor,
+                        fontSize: 11,
+                        color: textColor.withValues(alpha: 0.85),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: Key('increment-repeat-$index'),
-                    iconSize: 18,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    tooltip: 'Aumentar repetición',
-                    icon: const Icon(Icons.add),
-                    onPressed: item.repeatCount < 99
-                        ? () => _updateRepeatCount(index, item.repeatCount + 1)
-                        : null,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
-            const SizedBox(width: 4),
+              // Repetition Controls: [-] [x3] [+]
+              Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface.withValues(alpha: 0.88),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: Key('decrement-repeat-$index'),
+                      iconSize: 18,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      tooltip: 'Reducir repetición de ${item.name}',
+                      icon: const Icon(Icons.remove),
+                      onPressed: item.repeatCount > 1
+                          ? () => _updateRepeatCount(index, item.repeatCount - 1)
+                          : null,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        'x${item.repeatCount}',
+                        key: Key('repeat-count-$index'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: Key('increment-repeat-$index'),
+                      iconSize: 18,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      tooltip: 'Aumentar repetición de ${item.name}',
+                      icon: const Icon(Icons.add),
+                      onPressed: item.repeatCount < 99
+                          ? () => _updateRepeatCount(index, item.repeatCount + 1)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
 
-            // Delete item button
-            IconButton(
-              key: Key('delete-item-$index'),
-              iconSize: 20,
-              color: Colors.red.shade400,
-              tooltip: 'Eliminar sección',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _removeItem(index),
-            ),
-          ],
+              const SizedBox(width: 4),
+
+              // Delete item button
+              IconButton(
+                key: Key('delete-item-$index'),
+                iconSize: 20,
+                color: theme.colorScheme.error,
+                tooltip: 'Eliminar sección ${item.name}',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _removeItem(index),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/privacy_consent_repository.dart';
+import '../../theme/app_theme.dart';
 
 enum CloudAiConsentOutcome { accepted, deviceOnly, cancelled }
 
@@ -59,16 +60,18 @@ Future<CloudAiConsentOutcome> showCloudAiConsentDialog(
   BuildContext context, {
   CloudAiConsentStatus currentStatus = CloudAiConsentStatus.undecided,
 }) async {
+  final theme = Theme.of(context);
+  final warnTones = AppTheme.statusTones(theme.brightness, Colors.amber);
   final result = await showDialog<CloudAiConsentOutcome>(
     context: context,
     barrierDismissible: true,
     builder: (dialogContext) => AlertDialog(
       key: const Key('cloud-ai-consent-dialog'),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.privacy_tip_outlined, color: Colors.deepPurple),
-          SizedBox(width: 8),
-          Expanded(
+          Icon(Icons.privacy_tip_outlined, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          const Expanded(
             child: Text('Aviso de privacidad e IA en la nube'),
           ),
         ],
@@ -82,13 +85,17 @@ Future<CloudAiConsentOutcome> showCloudAiConsentDialog(
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
+                  color: warnTones.background,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber.shade300),
+                  border: Border.all(color: warnTones.border),
                 ),
-                child: const Text(
+                child: Text(
                   'Actualmente tienes activo el modo "Solo en el dispositivo". No se envían fotos a la nube.',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: warnTones.foreground,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -110,9 +117,12 @@ Future<CloudAiConsentOutcome> showCloudAiConsentDialog(
               '• Si prefieres no subir imágenes, elige "Solo en el dispositivo" para usar OCR local sin conexión.',
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Puedes cambiar esta decisión en cualquier momento desde Privacidad e IA.',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
+            Text(
+              'Puedes cambiar esta decisión en cualquier momento desde Apariencia y privacidad.',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),

@@ -8,6 +8,7 @@ import '../../data/ai_trace_repository.dart';
 import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/privacy_consent_dialog.dart';
@@ -584,6 +585,10 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
 
   Widget _buildReviewSongCard(int index, ReviewedMedleySong item) {
     final inLibrary = item.existsInLibrary;
+    final statusTones = AppTheme.chipTones(
+      Theme.of(context).brightness,
+      inLibrary ? Colors.green : Colors.amber,
+    );
 
     return Card(
       key: Key('review-song-$index'),
@@ -613,17 +618,13 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 ),
                 Chip(
                   key: Key('review-status-$index'),
-                  backgroundColor: inLibrary
-                      ? Colors.green.shade100
-                      : Colors.amber.shade100,
+                  backgroundColor: statusTones.background,
                   label: Text(
                     inLibrary ? 'En biblioteca' : 'Nueva → Biblioteca',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: inLibrary
-                          ? Colors.green.shade900
-                          : Colors.amber.shade900,
+                      color: statusTones.foreground,
                     ),
                   ),
                 ),
