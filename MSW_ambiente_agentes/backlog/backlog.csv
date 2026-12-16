@@ -963,7 +963,7 @@ Presentar el proyecto en el portafolio.
 flutter analyze sin errores; pruebas del ticket pasan; historial publicado en Jira; ticket en 'Listo para prueba de Luis'.
 
 *Depende de*
-MSW-48","","MSW-8","Medium","fase-7","msw","2","S8","Por hacer"
+MSW-48","","MSW-8","Medium","fase-7","msw","2","S8","Listo para prueba de Luis"
 "MSW-50","Task","Video demostrativo y documento de arquitectura","*Objetivo*
 Mostrar el flujo completo y explicar las decisiones.
 
@@ -984,4 +984,4 @@ Mostrar el flujo completo y explicar las decisiones.
 flutter analyze sin errores; pruebas del ticket pasan; historial publicado en Jira; ticket en 'Listo para prueba de Luis'.
 
 *Depende de*
-MSW-49","","MSW-8","Medium","fase-7","msw","3","S8","Por hacer"
+MSW-49","","MSW-8","Medium","fase-7","msw","3","S8","Listo para prueba de Luis"
