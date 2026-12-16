@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/music_engine/song_structure.dart';
 import 'package:musicsundayworship/features/capture/offline_photo_queue.dart';
@@ -110,6 +111,7 @@ Widget _buildTestApp({
 }) {
   return ProviderScope(
     overrides: [
+      aiTraceRepositoryProvider.overrideWithValue(InMemoryAiTraceRepository()),
       songRepositoryProvider.overrideWithValue(songRepo),
       if (queueRepo != null)
         photoQueueRepositoryProvider.overrideWithValue(queueRepo),

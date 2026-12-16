@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../capture/ai_guard_service.dart';
 
 /// Tarjeta de pulso visual y metrónomo de baja latencia sin audio.
 class VisualMetronomeCard extends ConsumerStatefulWidget {
@@ -234,7 +236,9 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
       ),
     );
 
-    if (accepted == true && mounted) {
+    if (!mounted) return;
+
+    if (accepted == true) {
       if (suggestion.tempo != null) {
         _setBpm(suggestion.tempo!);
       }
@@ -249,6 +253,15 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
         ),
       );
     }
+
+    await ref.read(aiGuardServiceProvider).recordLocalProposal(
+      agentName: 'Agente de Tempo',
+      inputSummary:
+          '${widget.song.title} (${widget.song.sections.length} secciones)',
+      outputSummary:
+          '${suggestion.tempo ?? _bpm} BPM · ${suggestion.timeSignature?.label ?? _timeSignature.label} (${suggestion.reason})',
+      decision: accepted == true ? AiDecision.aceptada : AiDecision.descartada,
+    );
   }
 
   Future<void> _saveToSong() async {

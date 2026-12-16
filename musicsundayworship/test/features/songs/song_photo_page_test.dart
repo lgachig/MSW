@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/features/capture/device_ocr_service.dart';
 import 'package:musicsundayworship/features/capture/ocr_models.dart';
 import 'package:musicsundayworship/features/capture/offline_photo_queue.dart';
@@ -136,6 +137,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            aiTraceRepositoryProvider.overrideWithValue(
+              InMemoryAiTraceRepository(),
+            ),
             photoQueueRepositoryProvider.overrideWithValue(queueRepo),
             remoteDigitizeServiceProvider.overrideWithValue(
               _OfflineFailingDigitizeService(),

@@ -1,7 +1,41 @@
+import asyncio
 import base64
-from typing import Protocol
+from collections.abc import Awaitable, Callable
+from typing import Protocol, TypeVar
 
 import httpx
+
+_T = TypeVar("_T")
+DEFAULT_BACKOFF_DELAYS: tuple[float, ...] = (1.0, 2.0)
+
+
+def _is_transient_provider_error(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.TimeoutException, httpx.TransportError)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in {429, 500, 502, 503, 504}
+    return False
+
+
+async def retry_with_backoff(
+    operation: Callable[[], Awaitable[_T]],
+    *,
+    backoff_delays: tuple[float, ...] = DEFAULT_BACKOFF_DELAYS,
+    sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    should_retry: Callable[[Exception], bool] = _is_transient_provider_error,
+) -> tuple[_T, int]:
+    """Run an async provider operation with controlled exponential backoff."""
+    retries_used = 0
+    while True:
+        try:
+            result = await operation()
+            return result, retries_used
+        except Exception as exc:
+            if retries_used < len(backoff_delays) and should_retry(exc):
+                await sleep_fn(backoff_delays[retries_used])
+                retries_used += 1
+                continue
+            raise
 
 
 SONG_SECTIONS_SCHEMA = {
@@ -139,33 +173,55 @@ class SongDigitizer(Protocol):
 
 
 class OpenAISongDigitizer:
-    def __init__(self, api_key: str, model: str, timeout_seconds: float = 120):
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout_seconds: float = 120,
+        backoff_delays: tuple[float, ...] = DEFAULT_BACKOFF_DELAYS,
+        sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ):
         self._api_key = api_key
         self._model = model
         self._timeout_seconds = timeout_seconds
+        self._backoff_delays = backoff_delays
+        self._sleep_fn = sleep_fn
+        self.last_retries_used = 0
 
     async def generate(
         self, image: bytes, mime_type: str, correction: str | None = None
     ) -> str:
-        return await self._post_images(
-            images=[(image, mime_type)],
-            prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
-            schema_name="song_digitization",
-            schema=OUTPUT_SCHEMA,
-            max_output_tokens=8000,
+        result, retries = await retry_with_backoff(
+            lambda: self._post_images(
+                images=[(image, mime_type)],
+                prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
+                schema_name="song_digitization",
+                schema=OUTPUT_SCHEMA,
+                max_output_tokens=8000,
+            ),
+            backoff_delays=self._backoff_delays,
+            sleep_fn=self._sleep_fn,
         )
+        self.last_retries_used = retries
+        return result
 
     async def generate_medley(
         self, images: list[tuple[bytes, str]], correction: str | None = None
     ) -> str:
-        return await self._post_images(
-            images=images,
-            prompt=_with_correction(_MEDLEY_PROMPT, correction),
-            schema_name="medley_digitization",
-            schema=MEDLEY_OUTPUT_SCHEMA,
-            max_output_tokens=16000,
-            timeout_seconds=max(self._timeout_seconds, 240.0),
+        result, retries = await retry_with_backoff(
+            lambda: self._post_images(
+                images=images,
+                prompt=_with_correction(_MEDLEY_PROMPT, correction),
+                schema_name="medley_digitization",
+                schema=MEDLEY_OUTPUT_SCHEMA,
+                max_output_tokens=16000,
+                timeout_seconds=max(self._timeout_seconds, 240.0),
+            ),
+            backoff_delays=self._backoff_delays,
+            sleep_fn=self._sleep_fn,
         )
+        self.last_retries_used = retries
+        return result
 
     async def _post_images(
         self,
@@ -230,34 +286,56 @@ class OpenAISongDigitizer:
 
 
 class GeminiSongDigitizer:
-    def __init__(self, api_keys: str | list[str] | tuple[str, ...], model: str, timeout_seconds: float = 120):
+    def __init__(
+        self,
+        api_keys: str | list[str] | tuple[str, ...],
+        model: str,
+        timeout_seconds: float = 120,
+        backoff_delays: tuple[float, ...] = DEFAULT_BACKOFF_DELAYS,
+        sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ):
         if isinstance(api_keys, str):
             api_keys = [api_keys]
         self._api_keys = [key.strip() for key in api_keys if key.strip()]
         self._model = model
         self._timeout_seconds = timeout_seconds
+        self._backoff_delays = backoff_delays
+        self._sleep_fn = sleep_fn
         self._next_key = 0
+        self.last_retries_used = 0
 
     async def generate(
         self, image: bytes, mime_type: str, correction: str | None = None
     ) -> str:
-        return await self._post_images(
-            images=[(image, mime_type)],
-            prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
-            schema=OUTPUT_SCHEMA,
-            max_output_tokens=8000,
+        result, retries = await retry_with_backoff(
+            lambda: self._post_images(
+                images=[(image, mime_type)],
+                prompt=_with_correction(_SINGLE_SONG_PROMPT, correction),
+                schema=OUTPUT_SCHEMA,
+                max_output_tokens=8000,
+            ),
+            backoff_delays=self._backoff_delays,
+            sleep_fn=self._sleep_fn,
         )
+        self.last_retries_used = retries
+        return result
 
     async def generate_medley(
         self, images: list[tuple[bytes, str]], correction: str | None = None
     ) -> str:
-        return await self._post_images(
-            images=images,
-            prompt=_with_correction(_MEDLEY_PROMPT, correction),
-            schema=MEDLEY_OUTPUT_SCHEMA,
-            max_output_tokens=32768,
-            timeout_seconds=max(self._timeout_seconds, 240.0),
+        result, retries = await retry_with_backoff(
+            lambda: self._post_images(
+                images=images,
+                prompt=_with_correction(_MEDLEY_PROMPT, correction),
+                schema=MEDLEY_OUTPUT_SCHEMA,
+                max_output_tokens=32768,
+                timeout_seconds=max(self._timeout_seconds, 240.0),
+            ),
+            backoff_delays=self._backoff_delays,
+            sleep_fn=self._sleep_fn,
         )
+        self.last_retries_used = retries
+        return result
 
     async def _post_images(
         self,

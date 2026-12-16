@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../data/ai_trace_repository.dart';
 import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/remote_digitize_service.dart';
 import '../playlists/playlist_dialogs.dart';
@@ -41,6 +43,8 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
 
   MedleyAgentProposal? _proposal;
   List<ReviewedMedleySong> _reviewItems = const [];
+  int? _aiDigitizeTraceId;
+  int? _medleyAgentTraceId;
 
   bool get _busy => _processingOcr || _processingAi || _saving;
 
@@ -114,12 +118,23 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
     setState(() {
       _processingAi = true;
       _error = null;
+      _aiDigitizeTraceId = null;
     });
 
     try {
+      final guard = ref.read(aiGuardServiceProvider);
       final service = ref.read(medleyDigitizeServiceProvider);
-      final medley = await service.digitizeMedley(_photoPaths);
+      final guarded = await guard.runGuardedRemoteAi<DigitizedMedley>(
+        agentName: 'Agente de Medleys (IA)',
+        inputSummary:
+            '${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'} de medley',
+        action: () => service.digitizeMedley(_photoPaths),
+        summarizeOutput: (m) =>
+            '${m.songs.length} canciones detectadas (${m.medleyName ?? 'sin título'})',
+      );
       if (!mounted) return;
+      final medley = guarded.result;
+      _aiDigitizeTraceId = guarded.traceId;
 
       if (medley.medleyName != null &&
           medley.medleyName!.isNotEmpty &&
@@ -135,6 +150,12 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
         medley,
       );
       await _applyCandidates(candidates);
+    } on AiDailyLimitException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _processingAi = false;
+        _error = error.message;
+      });
     } on DigitizeException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -236,6 +257,18 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
             'No se detectaron canciones claras. Separa cada canción con "1.", "2." o "---".';
       }
     });
+
+    if (candidates.isNotEmpty) {
+      _medleyAgentTraceId = await ref
+          .read(aiGuardServiceProvider)
+          .recordLocalProposal(
+            agentName: 'Agente de Medleys',
+            inputSummary:
+                '${candidates.length} canciones candidatas · ${proposal.suggestedName}',
+            outputSummary:
+                '${reviewItems.length} canciones (${reviewItems.where((i) => i.existsInLibrary).length} en biblioteca) · ${proposal.rationale}',
+          );
+    }
   }
 
   Future<void> _confirmAndSave() async {
@@ -252,6 +285,21 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
         songRepository: ref.read(songRepositoryProvider),
         medleyRepository: ref.read(medleyRepositoryProvider),
       );
+
+      final guard = ref.read(aiGuardServiceProvider);
+      await guard.markDecision(
+        _aiDigitizeTraceId,
+        AiDecision.aceptada,
+        outputSummary:
+            'Medley guardado: ${result.medley.name} (${result.medley.segments.length} canciones)',
+      );
+      await guard.markDecision(
+        _medleyAgentTraceId,
+        AiDecision.aceptada,
+        outputSummary:
+            'Medley guardado: ${result.medley.name} (${result.medley.segments.length} canciones)',
+      );
+
       if (!mounted) return;
 
       final newCount = result.createdSongs.length;
@@ -457,7 +505,22 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 Expanded(
                   child: OutlinedButton(
                     key: const Key('discard-medley-photo-button'),
-                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final guard = ref.read(aiGuardServiceProvider);
+                            await guard.markDecision(
+                              _aiDigitizeTraceId,
+                              AiDecision.descartada,
+                            );
+                            await guard.markDecision(
+                              _medleyAgentTraceId,
+                              AiDecision.descartada,
+                            );
+                            if (context.mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          },
                     child: const Text('Descartar'),
                   ),
                 ),

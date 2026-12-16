@@ -92,6 +92,19 @@ class Medleys extends Table {
   DateTimeColumn get updatedAt => dateTime()();
 }
 
+class AiActivityLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get agentName => text()();
+  TextColumn get inputSummary => text()();
+  TextColumn get outputSummary => text()();
+  TextColumn get decision => text()();
+  BoolColumn get isRemoteAi => boolean().withDefault(const Constant(false))();
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  TextColumn get errorMessage => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get decidedAt => dateTime().nullable()();
+}
+
 @DriftDatabase(
   tables: [
     Songs,
@@ -103,13 +116,14 @@ class Medleys extends Table {
     Playlists,
     PlaylistItems,
     Medleys,
+    AiActivityLogs,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -133,6 +147,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.createTable(medleys);
+      }
+      if (from < 8) {
+        await m.createTable(aiActivityLogs);
       }
     },
   );

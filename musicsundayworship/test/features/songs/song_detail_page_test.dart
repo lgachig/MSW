@@ -1,9 +1,13 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicsundayworship/data/database.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/features/rehearsal/rehearsal_page.dart';
+import 'package:musicsundayworship/features/songs/arrangement_editor_page.dart';
 import 'package:musicsundayworship/features/songs/song_detail_page.dart';
+import 'package:musicsundayworship/features/structure/song_structure_editor_page.dart';
 import 'package:musicsundayworship/music_engine/song_structure.dart';
 
 const _song = SongDocument(
@@ -218,6 +222,159 @@ void main() {
     expect(find.byType(RehearsalPage), findsOneWidget);
     expect(find.byKey(const Key('current-section-card')), findsOneWidget);
   });
+
+  testWidgets(
+    'creating new arrangement with duplicated structure does not trigger DropdownButton assertion',
+    (tester) async {
+      final db = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = DriftSongRepository(db);
+
+      final createdSong = await repo.create(
+        const SongDocument(
+          title: 'Santo Espíritu',
+          author: 'Autor',
+          originalKey: 'G',
+          sections: [
+            SongSection(
+              name: 'Verso',
+              lines: [
+                SongLine(
+                  content: 'Ven aquí',
+                  chords: [ChordPlacementData(chord: 'G', position: 0)],
+                ),
+              ],
+            ),
+            SongSection(
+              name: 'Coro',
+              lines: [
+                SongLine(
+                  content: 'Santo Espíritu',
+                  chords: [ChordPlacementData(chord: 'C', position: 0)],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await repo.createStructure(
+        SongStructure(
+          songId: createdSong.id,
+          name: 'Estructura Base',
+          isDefault: true,
+          items: const [
+            StructureItem(id: 'v1', type: SectionType.verso, name: 'Verso'),
+            StructureItem(id: 'c1', type: SectionType.coro, name: 'Coro'),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            songRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(home: SongDetailPage(song: createdSong)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open arrangement setup and choose "Cambiar estructura"
+      await tester.tap(find.byKey(const Key('new-arrangement')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('arrangement-setup-structure-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SongStructureEditorPage), findsOneWidget);
+
+      // Duplicate structure so the song ends up with 2 distinct structures in SQLite
+      await tester.tap(find.byKey(const Key('duplicate-structure-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save-structure-button')));
+      await tester.pumpAndSettle();
+
+      // Now save the new arrangement and return to SongDetailPage
+      expect(find.byType(ArrangementEditorPage), findsOneWidget);
+      await tester.tap(find.byKey(const Key('save-arrangement-appbar-button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SongDetailPage), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('song-structure-card')),
+        200,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('structure-selector')), findsOneWidget);
+      expect(find.textContaining('Estructura Base (Copia)'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'creating a second structure directly from SongDetailPage selects it cleanly in DropdownButton',
+    (tester) async {
+      final db = AppDatabase(executor: NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = DriftSongRepository(db);
+
+      final createdSong = await repo.create(
+        const SongDocument(
+          title: 'Digno es Él',
+          author: 'Autor',
+          originalKey: 'D',
+          sections: [
+            SongSection(
+              name: 'Verso',
+              lines: [SongLine(content: 'Digno es el Cordero')],
+            ),
+          ],
+        ),
+      );
+
+      await repo.createStructure(
+        SongStructure(
+          songId: createdSong.id,
+          name: 'Original',
+          isDefault: true,
+          items: const [
+            StructureItem(id: 'v1', type: SectionType.verso, name: 'Verso'),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            songRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(home: SongDetailPage(song: createdSong)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('edit-structure')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('duplicate-structure-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save-structure-button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('song-structure-card')),
+        200,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('structure-selector')), findsOneWidget);
+      expect(find.textContaining('Original (Copia)'), findsWidgets);
+    },
+  );
 }
 
 class _FakeDetailSongRepository implements SongRepository {

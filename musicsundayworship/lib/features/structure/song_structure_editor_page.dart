@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../capture/ai_guard_service.dart';
 
 /// Provides distinct colors and icons for each musical section type.
 class SectionStyle {
@@ -559,6 +561,11 @@ class _SongStructureEditorPageState
       text: buffer.toString().trim(),
     );
 
+    var applied = false;
+    StructureProposal? lastProposal = LyricsStructureSuggester.suggestFromText(
+      lyricsController.text,
+    );
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -572,6 +579,7 @@ class _SongStructureEditorPageState
             final proposal = LyricsStructureSuggester.suggestFromText(
               lyricsController.text,
             );
+            lastProposal = proposal;
 
             return Padding(
               padding: EdgeInsets.only(
@@ -724,6 +732,8 @@ class _SongStructureEditorPageState
                           onPressed: proposal.items.isEmpty
                               ? null
                               : () {
+                                  applied = true;
+                                  lastProposal = proposal;
                                   setState(() {
                                     _items = List<StructureItem>.from(
                                       proposal.items,
@@ -751,6 +761,22 @@ class _SongStructureEditorPageState
         );
       },
     );
+
+    final recorded = lastProposal;
+    if (recorded != null) {
+      final rawText = lyricsController.text.trim();
+      final lineCount = rawText.isEmpty ? 0 : rawText.split('\n').length;
+      await ref.read(aiGuardServiceProvider).recordLocalProposal(
+        agentName: 'Agente de Estructura',
+        inputSummary: '${widget.song.title} ($lineCount líneas)',
+        outputSummary: applied && recorded.items.isNotEmpty
+            ? 'Estructura aplicada: ${recorded.items.map((e) => e.name).join(' → ')}'
+            : (recorded.items.isEmpty
+                ? recorded.explanation
+                : 'Propuesta de ${recorded.items.length} secciones descartada'),
+        decision: applied ? AiDecision.aceptada : AiDecision.descartada,
+      );
+    }
   }
 
   @override

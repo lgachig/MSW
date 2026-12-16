@@ -84,24 +84,70 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
     } catch (_) {}
   }
 
-  Future<void> _loadStructures() async {
+  Future<void> _loadStructures({
+    int? selectStructureId,
+    SongStructure? fallbackStructure,
+  }) async {
     final id = widget.song.id;
     if (id == null) return;
     try {
-      final structures = await ref
-          .read(songRepositoryProvider)
-          .readStructures(id);
+      final loaded = await ref.read(songRepositoryProvider).readStructures(id);
       if (!mounted) return;
+      final structures = _deduplicateStructures(loaded);
+      if (fallbackStructure != null &&
+          !structures.any(
+            (s) =>
+                identical(s, fallbackStructure) ||
+                (fallbackStructure.id != null && s.id == fallbackStructure.id),
+          )) {
+        structures.add(fallbackStructure);
+      }
+      final targetId = selectStructureId ?? _selectedStructure?.id;
       setState(() {
         _structures = structures;
-        if (_selectedStructure == null && structures.isNotEmpty) {
-          _selectedStructure = structures.firstWhere(
-            (s) => s.isDefault,
-            orElse: () => structures.first,
-          );
-        }
+        _selectedStructure = _resolveStructureInList(
+          structures,
+          targetId: targetId,
+          preferredInstance: fallbackStructure ?? _selectedStructure,
+        );
       });
     } catch (_) {}
+  }
+
+  List<SongStructure> _deduplicateStructures(List<SongStructure> source) {
+    final result = <SongStructure>[];
+    final seenIds = <int>{};
+    for (final s in source) {
+      if (s.id != null) {
+        if (!seenIds.add(s.id!)) continue;
+      } else if (result.any((existing) => identical(existing, s))) {
+        continue;
+      }
+      result.add(s);
+    }
+    return result;
+  }
+
+  SongStructure? _resolveStructureInList(
+    List<SongStructure> structures, {
+    int? targetId,
+    SongStructure? preferredInstance,
+  }) {
+    if (structures.isEmpty) return null;
+    if (preferredInstance != null) {
+      for (final s in structures) {
+        if (identical(s, preferredInstance)) return s;
+      }
+    }
+    if (targetId != null) {
+      for (final s in structures) {
+        if (s.id == targetId) return s;
+      }
+    }
+    return structures.firstWhere(
+      (s) => s.isDefault,
+      orElse: () => structures.first,
+    );
   }
 
   List<SongSection> get _sections =>
@@ -339,81 +385,97 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
         ),
         const SizedBox(height: 16),
         if (_selectedStructure != null) ...[
-          Card(
-            key: const Key('song-structure-card'),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+          Builder(
+            builder: (context) {
+              final dropdownStructures = _deduplicateStructures(_structures);
+              final dropdownValue = _resolveStructureInList(
+                dropdownStructures,
+                targetId: _selectedStructure?.id,
+                preferredInstance: _selectedStructure,
+              );
+              final displayStructure = dropdownValue ?? _selectedStructure!;
+              return Card(
+                key: const Key('song-structure-card'),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.reorder, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _structures.length > 1
-                            ? DropdownButton<SongStructure>(
-                                isExpanded: true,
-                                value: _selectedStructure,
-                                underline: const SizedBox.shrink(),
-                                items: [
-                                  for (final s in _structures)
-                                    DropdownMenuItem(
-                                      value: s,
-                                      child: Text(
-                                        'Estructura: ${s.name}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
+                      Row(
+                        children: [
+                          const Icon(Icons.reorder, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: dropdownStructures.length > 1
+                                ? DropdownButton<SongStructure>(
+                                    key: const Key('structure-selector'),
+                                    isExpanded: true,
+                                    value: dropdownValue,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      for (final s in dropdownStructures)
+                                        DropdownMenuItem(
+                                          value: s,
+                                          child: Text(
+                                            'Estructura: ${s.name}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                    ],
+                                    onChanged: (value) => setState(() {
+                                      _selectedStructure = value;
+                                    }),
+                                  )
+                                : Text(
+                                    'Estructura: ${displayStructure.name}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                ],
-                                onChanged: (value) => setState(() {
-                                  _selectedStructure = value;
-                                }),
-                              )
-                            : Text(
-                                'Estructura: ${_selectedStructure!.name}',
-                                style: const TextStyle(
+                                  ),
+                          ),
+                          IconButton(
+                            key: const Key('edit-current-structure'),
+                            tooltip: 'Editar estructura',
+                            iconSize: 18,
+                            onPressed: _openStructureEditor,
+                            icon: const Icon(Icons.edit),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final item in displayStructure.items)
+                            Chip(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: SectionStyle.backgroundColor(
+                                item.type,
+                              ),
+                              side: BorderSide(
+                                color: SectionStyle.borderColor(item.type),
+                              ),
+                              label: Text(
+                                item.repeatCount > 1
+                                    ? '${item.name} (${item.repeatCount}x)'
+                                    : item.name,
+                                style: TextStyle(
+                                  color: SectionStyle.textColor(item.type),
+                                  fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                      ),
-                      IconButton(
-                        key: const Key('edit-current-structure'),
-                        tooltip: 'Editar estructura',
-                        iconSize: 18,
-                        onPressed: _openStructureEditor,
-                        icon: const Icon(Icons.edit),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final item in _selectedStructure!.items)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: SectionStyle.backgroundColor(item.type),
-                          side: BorderSide(color: SectionStyle.borderColor(item.type)),
-                          label: Text(
-                            item.repeatCount > 1
-                                ? '${item.name} (${item.repeatCount}x)'
-                                : item.name,
-                            style: TextStyle(
-                              color: SectionStyle.textColor(item.type),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
                             ),
-                          ),
-                        ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 16),
         ],
@@ -464,10 +526,10 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
       ),
     );
     if (!mounted || saved == null) return;
-    await _loadStructures();
-    setState(() {
-      _selectedStructure = saved;
-    });
+    await _loadStructures(
+      selectStructureId: saved.id,
+      fallbackStructure: saved,
+    );
   }
 
   Future<void> _createArrangement(SongArrangement? source) async {
@@ -514,7 +576,10 @@ class _SongDetailPageState extends ConsumerState<SongDetailPage> {
       );
       if (!mounted || structure == null) return;
       workingSections = applyStructureToSections(workingSections, structure);
-      await _loadStructures();
+      await _loadStructures(
+        selectStructureId: structure.id,
+        fallbackStructure: structure,
+      );
       if (!mounted) return;
     }
 

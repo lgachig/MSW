@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/song_repository.dart';
 import 'package:musicsundayworship/features/rehearsal/visual_metronome_card.dart';
 import 'package:musicsundayworship/music_engine/song_structure.dart';
@@ -66,6 +67,7 @@ class _FakeMetronomeSongRepository implements SongRepository {
 Widget _wrap(Widget child, {SongRepository? repo}) {
   return ProviderScope(
     overrides: [
+      aiTraceRepositoryProvider.overrideWithValue(InMemoryAiTraceRepository()),
       if (repo != null) songRepositoryProvider.overrideWithValue(repo),
     ],
     child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: child))),
