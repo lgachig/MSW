@@ -310,4 +310,28 @@ void main() {
     );
     client.close();
   });
+
+  test('uses dynamic resolveBaseUrl and checks /health', () async {
+    var dynamicUrl = 'https://first.example.com';
+    final seenUrls = <String>[];
+    final client = MockClient((request) async {
+      seenUrls.add(request.url.toString());
+      return http.Response(jsonEncode({'status': 'ok'}), 200);
+    });
+    final service = HttpRemoteDigitizeService(
+      baseUrl: '',
+      resolveBaseUrl: () async => dynamicUrl,
+      client: client,
+    );
+
+    await service.checkHealth();
+    dynamicUrl = 'https://second.example.com/';
+    await service.checkHealth();
+
+    expect(seenUrls, [
+      'https://first.example.com/health',
+      'https://second.example.com/health',
+    ]);
+    client.close();
+  });
 }

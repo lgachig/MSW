@@ -2,6 +2,12 @@
 
 Todos los cambios notables de **Music Sunday Worship** se documentan aquí siguiendo versionado semántico (`MAJOR.MINOR.PATCH+BUILD`).
 
+## [1.1.1+3] - 2026-12-24
+
+### Agregado
+- Campo editable de **URL del servidor IA** y botón **Probar** (`/health`) dentro de **Ajustes y privacidad**, persistido en SQLite (`AppPreferences`) para actualizar el link sin recompilar la app.
+- Guía práctica [GUIA_IPHONE_Y_SERVIDOR.md](GUIA_IPHONE_Y_SERVIDOR.md) con los pasos para reinstalar cada 7 días sin perder datos y encender/exponer el servidor de IA.
+
 ## [1.1.0+2] - 2026-12-24
 
 ### Agregado

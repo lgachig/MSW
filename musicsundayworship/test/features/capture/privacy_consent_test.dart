@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:musicsundayworship/data/ai_server_repository.dart';
 import 'package:musicsundayworship/data/ai_trace_repository.dart';
 import 'package:musicsundayworship/data/medley_repository.dart';
 import 'package:musicsundayworship/data/privacy_consent_repository.dart';
@@ -307,9 +312,11 @@ void main() {
         );
         final queueRepo = InMemoryPhotoQueueRepository();
         final themeRepo = InMemoryThemeRepository();
+        final serverRepo = InMemoryAiServerRepository('https://old-tunnel.example');
         addTearDown(consentRepo.dispose);
         addTearDown(queueRepo.dispose);
         addTearDown(themeRepo.dispose);
+        addTearDown(serverRepo.dispose);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -318,6 +325,19 @@ void main() {
               photoQueueRepositoryProvider.overrideWithValue(queueRepo),
               privacyConsentRepositoryProvider.overrideWithValue(consentRepo),
               themeRepositoryProvider.overrideWithValue(themeRepo),
+              aiServerRepositoryProvider.overrideWithValue(serverRepo),
+              remoteDigitizeServiceProvider.overrideWithValue(
+                HttpRemoteDigitizeService(
+                  baseUrl: serverRepo.current,
+                  resolveBaseUrl: serverRepo.readBaseUrl,
+                  client: MockClient(
+                    (_) async => http.Response(
+                      jsonEncode({'status': 'ok'}),
+                      200,
+                    ),
+                  ),
+                ),
+              ),
             ],
             child: const MaterialApp(home: LibraryPage()),
           ),
@@ -330,9 +350,20 @@ void main() {
         expect(find.byType(PrivacySettingsPage), findsOneWidget);
         expect(find.text('Sin decidir'), findsOneWidget);
 
+        final listScrollable = find
+            .descendant(
+              of: find.descendant(
+                of: find.byType(PrivacySettingsPage),
+                matching: find.byType(ListView),
+              ),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+
         await tester.scrollUntilVisible(
           find.byKey(const Key('consent-option-device-only')),
           200,
+          scrollable: listScrollable,
         );
         await tester.tap(find.byKey(const Key('consent-option-device-only')));
         await tester.pumpAndSettle();
@@ -344,6 +375,7 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const Key('consent-option-accepted')),
           200,
+          scrollable: listScrollable,
         );
         await tester.tap(find.byKey(const Key('consent-option-accepted')));
         await tester.pumpAndSettle();
@@ -352,16 +384,42 @@ void main() {
         await tester.scrollUntilVisible(
           find.byKey(const Key('consent-option-undecided')),
           200,
+          scrollable: listScrollable,
         );
         await tester.tap(find.byKey(const Key('consent-option-undecided')));
         await tester.pumpAndSettle();
         expect(await consentRepo.readStatus(), CloudAiConsentStatus.undecided);
 
         await tester.scrollUntilVisible(
+          find.byKey(const Key('ai-server-url-input')),
+          200,
+          scrollable: listScrollable,
+        );
+        await tester.enterText(
+          find.byKey(const Key('ai-server-url-input')),
+          'https://nuevo-tunel.devtunnels.ms/',
+        );
+        await tester.tap(find.byKey(const Key('test-ai-server-url-button')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Servidor IA conectado correctamente (/health ok).'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('save-ai-server-url-button')));
+        await tester.pumpAndSettle();
+        expect(await serverRepo.readBaseUrl(), 'https://nuevo-tunel.devtunnels.ms');
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
           find.byKey(const Key('app-version-card')),
           200,
+          scrollable: listScrollable,
         );
-        expect(find.text('v1.1.0 (build 2)'), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('app-version-card')));
+        await tester.pumpAndSettle();
+        expect(find.text('v1.1.1 (build 3)'), findsOneWidget);
         await tester.tap(find.byKey(const Key('app-version-card')));
         await tester.pumpAndSettle();
         expect(find.text('Notas de versión'), findsOneWidget);
