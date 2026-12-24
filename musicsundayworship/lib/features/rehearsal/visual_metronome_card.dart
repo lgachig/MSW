@@ -621,7 +621,9 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                   child: Icon(
                     _isPlaying ? Icons.stop : Icons.play_arrow_outlined,
                     color: _isPlaying
-                        ? Colors.white
+                        ? (Theme.of(context).brightness == Brightness.dark
+                              ? tokens.onAction
+                              : Colors.white)
                         : tokens.accentSoftForeground,
                   ),
                 ),
@@ -890,7 +892,9 @@ class _VisualMetronomeCardState extends ConsumerState<VisualMetronomeCard> {
                         ? tokens.destructive
                         : tokens.action,
                     foregroundColor: _isPlaying
-                        ? Colors.white
+                        ? (Theme.of(context).brightness == Brightness.dark
+                              ? tokens.onAction
+                              : Colors.white)
                         : tokens.onAction,
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,

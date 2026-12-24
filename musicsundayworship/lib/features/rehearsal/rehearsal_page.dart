@@ -893,7 +893,9 @@ class _RehearsalPageState extends State<RehearsalPage> {
                         ? tokens.destructive
                         : tokens.action,
                     foregroundColor: _state.isPlaying
-                        ? Colors.white
+                        ? (theme.brightness == Brightness.dark
+                              ? tokens.onAction
+                              : Colors.white)
                         : tokens.onAction,
                   ),
                   onPressed: _togglePlayPause,
