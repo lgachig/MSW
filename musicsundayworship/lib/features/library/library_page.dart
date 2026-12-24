@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/msw_components.dart';
 import '../capture/ai_activity_page.dart';
 import '../capture/offline_photo_queue.dart';
+import '../capture/offline_queue_page.dart';
 import '../capture/privacy_consent_dialog.dart';
 import '../capture/privacy_settings_page.dart';
 import '../medleys/medleys_page.dart';
@@ -982,6 +983,16 @@ class _OfflineQueueSection extends ConsumerWidget {
                   child: Text(
                     'Cola de digitalización (${items.length})',
                     style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('open-offline-queue-page-button'),
+                  tooltip: 'Ver cola offline',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OfflineQueuePage(),
+                    ),
                   ),
                 ),
                 IconButton(
