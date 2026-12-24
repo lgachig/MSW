@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../structure/song_structure_editor_page.dart';
 
 /// Servicio de canal nativo para mantener la pantalla encendida durante el ensayo.
@@ -14,7 +15,9 @@ class KeepAwakeService {
 
   static Future<bool> setKeepAwake(bool enable) async {
     try {
-      final res = await _channel.invokeMethod<bool>(enable ? 'enable' : 'disable');
+      final res = await _channel.invokeMethod<bool>(
+        enable ? 'enable' : 'disable',
+      );
       return res ?? enable;
     } catch (_) {
       return enable;
@@ -22,7 +25,7 @@ class KeepAwakeService {
   }
 }
 
-/// Página de Modo Ensayo con desplazamiento vertical continuo y avance automático al compás.
+/// Página de Modo Ensayo con desplazamiento vertical continuo, controles de escenario y pulso visual.
 class RehearsalPage extends StatefulWidget {
   const RehearsalPage({
     super.key,
@@ -52,6 +55,9 @@ class _RehearsalPageState extends State<RehearsalPage> {
 
   bool _keepAwake = true;
   int _lastScrolledSection = -1;
+  int _semitones = 0;
+  double _fontScale = 1.0;
+  double _scrollSpeedMultiplier = 1.0;
 
   @override
   void initState() {
@@ -72,26 +78,22 @@ class _RehearsalPageState extends State<RehearsalPage> {
 
     _state = _controller.currentState;
 
-    // Inicializar keys para auto-scroll de cada sección
     for (int i = 0; i < _controller.plan.sections.length; i++) {
       _sectionKeys.add(GlobalKey());
     }
 
-    // Activar pantalla encendida por defecto en ensayo
     KeepAwakeService.setKeepAwake(true);
 
     _stateSubscription = _controller.stateStream.listen((state) {
       if (!mounted) return;
       setState(() => _state = state);
 
-      // Desplazamiento automático vertical cuando cambia la sección
       if (state.sectionIndex != _lastScrolledSection) {
         _lastScrolledSection = state.sectionIndex;
         _scrollToSection(state.sectionIndex);
       }
     });
 
-    // Auto-scroll inicial a la primera sección al renderizar
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToSection(0);
     });
@@ -112,11 +114,12 @@ class _RehearsalPageState extends State<RehearsalPage> {
     if (index < 0 || index >= _sectionKeys.length) return;
     final keyContext = _sectionKeys[index].currentContext;
     if (keyContext != null) {
+      final ms = (650 / _scrollSpeedMultiplier).round().clamp(250, 1200);
       Scrollable.ensureVisible(
         keyContext,
-        duration: const Duration(milliseconds: 650),
+        duration: Duration(milliseconds: ms),
         curve: Curves.easeInOutCubic,
-        alignment: 0.12, // Posiciona la sección activa al 12% superior para ver lo que viene abajo
+        alignment: 0.12,
       );
     }
   }
@@ -143,100 +146,276 @@ class _RehearsalPageState extends State<RehearsalPage> {
     );
   }
 
+  String _renderChord(String rawChord) {
+    if (_semitones == 0) return rawChord;
+    final parsed = Chord.parse(rawChord);
+    if (parsed == null) return rawChord;
+    return Transposer.transpose(parsed, _semitones).toString();
+  }
+
+  String get _effectiveKeyLabel {
+    final original = widget.song.originalKey;
+    if (original == null || original.trim().isEmpty) return '—';
+    return _renderChord(original.trim());
+  }
+
+  Future<void> _openJumpToSectionSheet() async {
+    final sections = _controller.plan.sections;
+    if (sections.isEmpty) return;
+
+    await showMswBottomSheet<void>(
+      context: context,
+      title: 'Saltar a sección',
+      subtitle: widget.song.title,
+      builder: (sheetCtx) {
+        final tokens = AppTheme.tokensOf(sheetCtx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < sections.length; index++) ...[
+              if (index > 0) const SizedBox(height: MswSpacing.xs),
+              MswActionTileCard(
+                key: Key('jump-sheet-section-$index'),
+                title: sections[index].displayTitle,
+                subtitle: '${sections[index].bars} compases',
+                trailing: index == _state.sectionIndex
+                    ? Icon(Icons.check, color: tokens.accentSoftForeground)
+                    : Icon(Icons.chevron_right, color: tokens.subtleText),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _controller.jumpToSection(index);
+                  _scrollToSection(index);
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openRehearsalControlsSheet() async {
+    await showMswBottomSheet<void>(
+      context: context,
+      title: 'Controles de ensayo',
+      subtitle: 'Personaliza la lectura sin salir del ensayo.',
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final tokens = AppTheme.tokensOf(sheetCtx);
+          final scrollSpeedLabel =
+              '${_scrollSpeedMultiplier.toStringAsFixed(1).replaceAll('.', ',')}×';
+          final fontPercent = '${(_fontScale * 100).round()}%';
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _StepperControlCard(
+                label: 'Ajustar BPM',
+                valueText: '${_state.bpm} BPM',
+                decrementKey: const Key('sheet-bpm-dec'),
+                incrementKey: const Key('sheet-bpm-inc'),
+                onDecrement: () {
+                  _controller.setBpm(_state.bpm - 1);
+                  setSheetState(() {});
+                },
+                onIncrement: () {
+                  _controller.setBpm(_state.bpm + 1);
+                  setSheetState(() {});
+                },
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              _StepperControlCard(
+                label: 'Velocidad auto-scroll',
+                valueText: scrollSpeedLabel,
+                decrementKey: const Key('sheet-scroll-dec'),
+                incrementKey: const Key('sheet-scroll-inc'),
+                onDecrement: () {
+                  setState(() {
+                    _scrollSpeedMultiplier = (_scrollSpeedMultiplier - 0.1)
+                        .clamp(0.6, 1.5);
+                  });
+                  setSheetState(() {});
+                },
+                onIncrement: () {
+                  setState(() {
+                    _scrollSpeedMultiplier = (_scrollSpeedMultiplier + 0.1)
+                        .clamp(0.6, 1.5);
+                  });
+                  setSheetState(() {});
+                },
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              _StepperControlCard(
+                label: 'Transposición rápida',
+                valueText: _effectiveKeyLabel,
+                valueColor: tokens.chord,
+                decrementKey: const Key('sheet-transpose-dec'),
+                incrementKey: const Key('sheet-transpose-inc'),
+                onDecrement: () {
+                  setState(() => _semitones = (_semitones - 1) % 12);
+                  setSheetState(() {});
+                },
+                onIncrement: () {
+                  setState(() => _semitones = (_semitones + 1) % 12);
+                  setSheetState(() {});
+                },
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              _StepperControlCard(
+                label: 'Tamaño de letra',
+                valueText: fontPercent,
+                decrementKey: const Key('sheet-font-dec'),
+                incrementKey: const Key('sheet-font-inc'),
+                onDecrement: () {
+                  setState(() {
+                    _fontScale = (_fontScale - 0.08).clamp(0.84, 1.40);
+                  });
+                  setSheetState(() {});
+                },
+                onIncrement: () {
+                  setState(() {
+                    _fontScale = (_fontScale + 0.08).clamp(0.84, 1.40);
+                  });
+                  setSheetState(() {});
+                },
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              MswActionTileCard(
+                title: 'Salto rápido de sección',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _openJumpToSectionSheet();
+                },
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              MswActionTileCard(
+                title: 'Mantener pantalla encendida',
+                subtitle: _keepAwake
+                    ? 'Activado durante el Modo Ensayo'
+                    : 'Desactivado',
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _keepAwake
+                        ? tokens.accentSoftBackground
+                        : tokens.background,
+                    borderRadius: BorderRadius.circular(MswRadius.sm),
+                    border: Border.all(
+                      color: _keepAwake ? tokens.action : tokens.border,
+                    ),
+                  ),
+                  child: Text(
+                    _keepAwake ? 'Sí' : 'No',
+                    style: Theme.of(sheetCtx).textTheme.labelMedium?.copyWith(
+                      color: _keepAwake
+                          ? tokens.accentSoftForeground
+                          : tokens.subtleText,
+                    ),
+                  ),
+                ),
+                onTap: () async {
+                  await _toggleKeepAwake();
+                  if (sheetCtx.mounted) setSheetState(() {});
+                },
+              ),
+              const SizedBox(height: MswSpacing.md),
+              MswPrimaryButton(
+                label: 'Volver al ensayo',
+                onPressed: () => Navigator.of(sheetCtx).pop(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     final sections = _controller.plan.sections;
     final isBeatOne = _state.isFirstBeat && _state.isPlaying;
+    final sectionPos = sections.isEmpty
+        ? '00 de 00'
+        : '${(_state.sectionIndex + 1).toString().padLeft(2, '0')} de ${sections.length.toString().padLeft(2, '0')}';
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: tokens.background,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        titleSpacing: 0,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              widget.song.title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: _state.isPlaying ? tokens.chord : tokens.action,
+                shape: BoxShape.circle,
+              ),
             ),
+            const SizedBox(width: 6),
             Text(
-              'Tono: ${widget.song.originalKey ?? "—"} • ${_state.bpm} BPM • ${_state.timeSignature.label}',
-              style: TextStyle(fontSize: 12, color: theme.hintColor),
+              'ESCENARIO',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: tokens.accentSoftForeground,
+                letterSpacing: 0.6,
+              ),
             ),
           ],
         ),
         actions: [
-          // Botón descriptivo para mantener la pantalla encendida
-          Builder(
-            builder: (context) {
-              final awakeTones = AppTheme.chipTones(
-                theme.brightness,
-                Colors.amber,
-              );
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Semantics(
-                  button: true,
-                  toggled: _keepAwake,
-                  label: _keepAwake
-                      ? 'Mantener pantalla encendida activado'
-                      : 'Mantener pantalla encendida desactivado',
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: const Key('keep-awake-button'),
-                      onTap: _toggleKeepAwake,
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _keepAwake
-                              ? awakeTones.background
-                              : theme.colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: _keepAwake
-                                ? Colors.amber.shade600
-                                : theme.colorScheme.outline,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _keepAwake
-                                  ? Icons.screen_lock_portrait
-                                  : Icons.stay_current_portrait,
-                              size: 16,
-                              color: _keepAwake
-                                  ? awakeTones.foreground
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _keepAwake
-                                  ? 'Pantalla encendida'
-                                  : 'Pantalla normal',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: _keepAwake
-                                    ? awakeTones.foreground
-                                    : theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
+          Semantics(
+            button: true,
+            toggled: _keepAwake,
+            label: _keepAwake
+                ? 'Mantener pantalla encendida activado'
+                : 'Mantener pantalla encendida desactivado',
+            child: InkWell(
+              key: const Key('keep-awake-button'),
+              onTap: _toggleKeepAwake,
+              borderRadius: BorderRadius.circular(MswRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MswSpacing.xs,
+                  vertical: 8,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _keepAwake
+                          ? Icons.wb_sunny_outlined
+                          : Icons.stay_current_portrait,
+                      size: 16,
+                      color: _keepAwake
+                          ? tokens.chord
+                          : tokens.subtleText,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _keepAwake ? 'Pantalla encendida' : 'Pantalla normal',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: _keepAwake
+                            ? tokens.accentSoftForeground
+                            : tokens.subtleText,
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('rehearsal-controls-button'),
+            tooltip: 'Controles de ensayo',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _openRehearsalControlsSheet,
           ),
           IconButton(
             key: const Key('close-rehearsal-button'),
@@ -246,25 +425,60 @@ class _RehearsalPageState extends State<RehearsalPage> {
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(6),
+          preferredSize: const Size.fromHeight(4),
           child: LinearProgressIndicator(
             key: const Key('song-progress-bar'),
             value: _state.songProgress,
-            backgroundColor: theme.dividerColor.withValues(alpha: 0.2),
-            valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+            backgroundColor: tokens.border,
+            valueColor: AlwaysStoppedAnimation<Color>(tokens.action),
           ),
         ),
       ),
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Barra rítmica superior: indicador de compás y pulsos visuales
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MswSpacing.md,
+                MswSpacing.xs,
+                MswSpacing.md,
+                MswSpacing.xs,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.song.title,
+                    style: theme.textTheme.headlineSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'MODO ENSAYO / $sectionPos · Tono: $_effectiveKeyLabel • ${_state.bpm} BPM • ${_state.timeSignature.label}',
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: MswSpacing.xs),
+                  Wrap(
+                    spacing: MswSpacing.xs,
+                    runSpacing: MswSpacing.xs,
+                    children: [
+                      MswMetaBadge(
+                        label: _effectiveKeyLabel,
+                        isChordOrPulse: true,
+                      ),
+                      MswMetaBadge(label: '${_state.bpm} BPM'),
+                      MswMetaBadge(label: _state.timeSignature.label),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             _buildBeatBar(theme, isBeatOne),
-
-            // Roadmap horizontal de secciones para salto rápido
             _buildSectionRoadmap(theme),
-
-            // Flujo continuo vertical de la canción completa con auto-desplazamiento
             Expanded(
               child: sections.isEmpty
                   ? Center(
@@ -276,9 +490,24 @@ class _RehearsalPageState extends State<RehearsalPage> {
                   : ListView.builder(
                       key: const Key('rehearsal-continuous-list'),
                       controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 140),
-                      itemCount: sections.length,
+                      padding: const EdgeInsets.fromLTRB(
+                        MswSpacing.md,
+                        MswSpacing.xs,
+                        MswSpacing.md,
+                        MswSpacing.xl,
+                      ),
+                      itemCount: sections.length + 1,
                       itemBuilder: (context, index) {
+                        if (index == sections.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: MswSpacing.xs),
+                            child: MswActionTileCard(
+                              key: const Key('quick-jump-sheet-button'),
+                              title: 'Salto rápido de sección',
+                              onTap: _openJumpToSectionSheet,
+                            ),
+                          );
+                        }
                         final section = sections[index];
                         final isActive = index == _state.sectionIndex;
                         final isPast = index < _state.sectionIndex;
@@ -296,8 +525,6 @@ class _RehearsalPageState extends State<RehearsalPage> {
                       },
                     ),
             ),
-
-            // Barra de control de transporte inferior (Play/Pause, anterior, siguiente, tempo)
             _buildControlBar(theme),
           ],
         ),
@@ -306,122 +533,104 @@ class _RehearsalPageState extends State<RehearsalPage> {
   }
 
   Widget _buildBeatBar(ThemeData theme, bool isBeatOne) {
-    final beatOneColor = theme.brightness == Brightness.dark
-        ? Colors.amber.shade400
-        : Colors.amber.shade700;
-    final otherBeatColor = theme.colorScheme.primary;
+    final tokens = AppTheme.tokensOf(context);
+    final beatOneColor = tokens.chord;
+    final otherBeatColor = tokens.action;
     final activeChordLabel = _state.activeChord != null
-        ? ', acorde activo ${_state.activeChord}'
+        ? ', acorde activo ${_renderChord(_state.activeChord!)}'
         : '';
 
     return Semantics(
       container: true,
       label:
           'Compás ${_state.currentBar} de ${_state.totalBarsInSection}$activeChordLabel',
-      child: Container(
-        key: const Key('rehearsal-beat-bar'),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            // Conteo de compás en la sección activa + acorde activo
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withValues(
-                      alpha: 0.75,
-                    ),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'Compás ${_state.currentBar} de ${_state.totalBarsInSection}',
-                    key: const Key('bar-counter-text'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: theme.colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-                if (_state.activeChord != null)
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: MswSpacing.md,
+          vertical: MswSpacing.xxs,
+        ),
+        child: MswSurfaceCard(
+          key: const Key('rehearsal-beat-bar'),
+          padding: const EdgeInsets.symmetric(
+            horizontal: MswSpacing.sm,
+            vertical: MswSpacing.xs,
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: MswSpacing.xs,
+            runSpacing: MswSpacing.xxs,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: MswSpacing.xs,
+                runSpacing: MswSpacing.xxs,
+                children: [
                   Container(
-                    key: const Key('active-chord-badge'),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                      horizontal: 10,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.amber.shade800,
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.amber.shade700.withValues(alpha: 0.5),
-                          blurRadius: 8,
-                        ),
-                      ],
+                      color: tokens.accentSoftBackground,
+                      borderRadius: BorderRadius.circular(MswRadius.sm),
                     ),
                     child: Text(
-                      'Acorde: ${_state.activeChord}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        fontSize: 13,
+                      'Compás ${_state.currentBar} de ${_state.totalBarsInSection}',
+                      key: const Key('bar-counter-text'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tokens.accentSoftForeground,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-              ],
-            ),
-
-            // Fila de pulsos visuales con acento destacado en el tiempo 1
-            ExcludeSemantics(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(_state.beatsPerBar, (index) {
-                  final beatNumber = index + 1;
-                  final isCurrent =
-                      _state.isPlaying && _state.currentBeat == beatNumber;
-                  final isB1 = beatNumber == 1;
-
-                  return Container(
-                    key: Key('rehearsal-beat-dot-$beatNumber'),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: isB1 ? 16 : 12,
-                    height: isB1 ? 16 : 12,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isCurrent
-                          ? (isB1 ? beatOneColor : otherBeatColor)
-                          : (isB1
-                                ? beatOneColor.withValues(alpha: 0.35)
-                                : theme.disabledColor.withValues(alpha: 0.3)),
-                      boxShadow: isCurrent && isB1
-                          ? [
-                              BoxShadow(
-                                color: beatOneColor.withValues(alpha: 0.8),
-                                blurRadius: 10,
-                                spreadRadius: 2,
-                              ),
-                            ]
-                          : null,
+                  if (_state.activeChord != null)
+                    Container(
+                      key: const Key('active-chord-badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surface,
+                        borderRadius: BorderRadius.circular(MswRadius.sm),
+                        border: Border.all(color: tokens.chord),
+                      ),
+                      child: Text(
+                        'Acorde: ${_renderChord(_state.activeChord!)}',
+                        style: AppTheme.chordStyle(context, fontSize: 13),
+                      ),
                     ),
-                  );
-                }),
+                ],
               ),
-            ),
-          ],
+              ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(_state.beatsPerBar, (index) {
+                    final beatNumber = index + 1;
+                    final isCurrent =
+                        _state.isPlaying && _state.currentBeat == beatNumber;
+                    final isB1 = beatNumber == 1;
+
+                    return Container(
+                      key: Key('rehearsal-beat-dot-$beatNumber'),
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      width: isB1 ? 8 : 7,
+                      height: isCurrent ? 22 : (isB1 ? 16 : 12),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? (isB1 ? beatOneColor : otherBeatColor)
+                            : (isB1
+                                  ? beatOneColor.withValues(alpha: 0.7)
+                                  : tokens.border),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -430,14 +639,17 @@ class _RehearsalPageState extends State<RehearsalPage> {
   Widget _buildSectionRoadmap(ThemeData theme) {
     final sections = _controller.plan.sections;
     if (sections.isEmpty) return const SizedBox.shrink();
-    final brightness = theme.brightness;
+    final tokens = AppTheme.tokensOf(context);
 
     return Semantics(
       label: 'Mapa de secciones para saltar',
       child: SingleChildScrollView(
         key: const Key('section-roadmap-list'),
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(
+          horizontal: MswSpacing.md,
+          vertical: MswSpacing.xxs,
+        ),
         child: Row(
           children: [
             for (var index = 0; index < sections.length; index++)
@@ -447,7 +659,6 @@ class _RehearsalPageState extends State<RehearsalPage> {
                   builder: (context) {
                     final s = sections[index];
                     final isActive = index == _state.sectionIndex;
-                    final sType = s.type;
                     return Semantics(
                       button: true,
                       selected: isActive,
@@ -459,30 +670,17 @@ class _RehearsalPageState extends State<RehearsalPage> {
                         visualDensity: VisualDensity.compact,
                         label: Text(s.displayTitle),
                         backgroundColor: isActive
-                            ? SectionStyle.backgroundColor(
-                                sType,
-                                brightness: brightness,
-                              )
-                            : theme.colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.45),
+                            ? tokens.accentSoftBackground
+                            : tokens.surface,
                         side: BorderSide(
-                          color: isActive
-                              ? SectionStyle.borderColor(
-                                  sType,
-                                  brightness: brightness,
-                                )
-                              : theme.dividerColor.withValues(alpha: 0.5),
-                          width: isActive ? 2.5 : 1.0,
+                          color: isActive ? tokens.action : tokens.border,
+                          width: isActive ? 1.5 : 1.0,
                         ),
-                        labelStyle: TextStyle(
+                        labelStyle: theme.textTheme.labelMedium?.copyWith(
                           fontWeight:
-                              isActive ? FontWeight.bold : FontWeight.normal,
-                          fontSize: 12,
+                              isActive ? FontWeight.w700 : FontWeight.w500,
                           color: isActive
-                              ? SectionStyle.textColor(
-                                  sType,
-                                  brightness: brightness,
-                                )
+                              ? tokens.accentSoftForeground
                               : theme.colorScheme.onSurface,
                         ),
                         onPressed: () {
@@ -507,148 +705,99 @@ class _RehearsalPageState extends State<RehearsalPage> {
     required bool isActive,
     required bool isPast,
   }) {
-    final brightness = theme.brightness;
+    final tokens = AppTheme.tokensOf(context);
     final type = section.type;
-    final sectionColor = SectionStyle.backgroundColor(
-      type,
-      brightness: brightness,
-    );
-    final borderColor = SectionStyle.borderColor(
-      type,
-      brightness: brightness,
-    );
-    final textColor = SectionStyle.textColor(type, brightness: brightness);
 
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 350),
-      opacity: isActive ? 1.0 : (isPast ? 0.55 : 0.9),
-      child: Container(
-        key: isActive ? const Key('current-section-card') : Key('section-card-$index'),
-        margin: const EdgeInsets.only(bottom: 18),
-        decoration: BoxDecoration(
-          color: isActive
-              ? sectionColor.withValues(alpha: brightness == Brightness.dark ? 0.55 : 0.25)
-              : sectionColor.withValues(alpha: brightness == Brightness.dark ? 0.3 : 0.1),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isActive ? borderColor : borderColor.withValues(alpha: 0.55),
-            width: isActive ? 2.5 : 1.2,
-          ),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: borderColor.withValues(alpha: 0.3),
-                    blurRadius: 14,
-                    spreadRadius: 2,
+      duration: const Duration(milliseconds: 300),
+      opacity: isActive ? 1.0 : (isPast ? 0.65 : 0.92),
+      child: Padding(
+        key: isActive
+            ? const Key('current-section-card')
+            : Key('section-card-$index'),
+        padding: const EdgeInsets.only(bottom: MswSpacing.sm),
+        child: MswSurfaceCard(
+          borderColor: isActive ? tokens.action : tokens.border,
+          padding: const EdgeInsets.all(MswSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    SectionStyle.icon(type),
+                    color: isActive
+                        ? tokens.accentSoftForeground
+                        : tokens.subtleText,
+                    size: 16,
                   ),
-                ]
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Cabecera de la sección
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: isActive
-                    ? sectionColor
-                    : sectionColor.withValues(alpha: 0.75),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(14),
+                  const SizedBox(width: MswSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      section.displayTitle,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: isActive
+                            ? tokens.accentSoftForeground
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? tokens.accentSoftBackground
+                          : tokens.background,
+                      borderRadius: BorderRadius.circular(MswRadius.sm),
+                      border: Border.all(
+                        color: isActive ? tokens.action : tokens.border,
+                      ),
+                    ),
+                    child: Text(
+                      isActive
+                          ? 'En curso (${section.bars} comp.)'
+                          : '${section.bars} comp.',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: isActive
+                            ? tokens.accentSoftForeground
+                            : tokens.subtleText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: MswSpacing.sm),
+              for (final line in section.lines) ...[
+                _buildLineWithChords(line, theme, isActive),
+                const SizedBox(height: MswSpacing.sm),
+              ],
+              if (section.lines.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: MswSpacing.xs),
+                  child: Text(
+                    'Instrumental (${section.bars} compases)',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontStyle: FontStyle.italic,
+                      color: tokens.subtleText,
+                    ),
+                  ),
                 ),
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(SectionStyle.icon(type), color: textColor, size: 20),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          section.displayTitle,
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (isActive)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: textColor.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: Text(
-                        'En curso (${section.bars} compases)',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: textColor,
-                        ),
-                      ),
-                    )
-                  else
-                    Text(
-                      '${section.bars} compases',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: textColor.withValues(alpha: 0.85),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // Contenido de la sección: acordes y letras
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final line in section.lines) ...[
-                    _buildLineWithChords(line, theme, isActive),
-                    const SizedBox(height: 12),
-                  ],
-                  if (section.lines.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Center(
-                        child: Text(
-                          '[Instrumental - ${section.bars} compases]',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontStyle: FontStyle.italic,
-                            color: theme.hintColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLineWithChords(SongLine line, ThemeData theme, bool isSectionActive) {
+  Widget _buildLineWithChords(
+    SongLine line,
+    ThemeData theme,
+    bool isSectionActive,
+  ) {
+    final tokens = AppTheme.tokensOf(context);
     final chords = line.chords;
 
     return Column(
@@ -659,31 +808,28 @@ class _RehearsalPageState extends State<RehearsalPage> {
             spacing: 12,
             runSpacing: 4,
             children: chords.map((c) {
+              final rendered = _renderChord(c.chord);
               final isThisChordActive =
-                  isSectionActive && _state.isPlaying && _state.activeChord == c.chord;
+                  isSectionActive &&
+                  _state.isPlaying &&
+                  _state.activeChord == c.chord;
 
               return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
                   color: isThisChordActive
-                      ? Colors.amber.shade700.withValues(alpha: 0.3)
+                      ? tokens.chord.withValues(alpha: 0.22)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(4),
                   border: isThisChordActive
-                      ? Border.all(color: Colors.amber.shade700, width: 1.8)
+                      ? Border.all(color: tokens.chord)
                       : null,
                 ),
                 child: Text(
-                  c.chord,
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: isThisChordActive
-                        ? (theme.brightness == Brightness.dark
-                              ? Colors.amber.shade200
-                              : Colors.amber.shade900)
-                        : theme.colorScheme.primary,
+                  rendered,
+                  style: AppTheme.chordStyle(
+                    context,
+                    fontSize: 16 * _fontScale,
                   ),
                 ),
               );
@@ -692,49 +838,49 @@ class _RehearsalPageState extends State<RehearsalPage> {
         const SizedBox(height: 2),
         Text(
           line.content,
-          style: const TextStyle(fontSize: 16, height: 1.3),
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontSize: 17 * _fontScale,
+            fontWeight: FontWeight.w500,
+            height: 1.35,
+          ),
         ),
       ],
     );
   }
 
   Widget _buildControlBar(ThemeData theme) {
+    final tokens = AppTheme.tokensOf(context);
     return Container(
       key: const Key('rehearsal-control-bar'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(
+        MswSpacing.md,
+        MswSpacing.xs,
+        MswSpacing.md,
+        MswSpacing.sm,
+      ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        border: Border(top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        color: tokens.surface,
+        border: Border(top: BorderSide(color: tokens.border)),
       ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
+        spacing: MswSpacing.xs,
+        runSpacing: MswSpacing.xs,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Botón sección anterior
               IconButton(
                 key: const Key('prev-section-button'),
                 tooltip: 'Sección anterior',
-                icon: const Icon(Icons.skip_previous, size: 28),
+                icon: const Icon(Icons.skip_previous),
                 onPressed: () {
                   _controller.goToPreviousSection();
                   _scrollToSection(_controller.sectionIndex);
                 },
               ),
-
-              // Botón Play / Pause principal
               Semantics(
                 button: true,
                 label: _state.isPlaying
@@ -743,36 +889,28 @@ class _RehearsalPageState extends State<RehearsalPage> {
                 child: FilledButton.icon(
                   key: const Key('rehearsal-play-pause-button'),
                   style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
                     backgroundColor: _state.isPlaying
-                        ? Colors.red.shade700
-                        : theme.colorScheme.primary,
+                        ? tokens.destructive
+                        : tokens.action,
                     foregroundColor: _state.isPlaying
                         ? Colors.white
-                        : theme.colorScheme.onPrimary,
+                        : tokens.onAction,
                   ),
                   onPressed: _togglePlayPause,
-                  icon: Icon(_state.isPlaying ? Icons.pause : Icons.play_arrow),
+                  icon: Icon(
+                    _state.isPlaying ? Icons.pause : Icons.play_arrow,
+                  ),
                   label: Text(
                     _state.isPlaying
                         ? 'Pausar'
                         : (_state.isPaused ? 'Reanudar' : 'Iniciar ensayo'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
                   ),
                 ),
               ),
-
-              // Botón siguiente sección
               IconButton(
                 key: const Key('next-section-button'),
                 tooltip: 'Siguiente sección',
-                icon: const Icon(Icons.skip_next, size: 28),
+                icon: const Icon(Icons.skip_next),
                 onPressed: () {
                   _controller.goToNextSection();
                   _scrollToSection(_controller.sectionIndex);
@@ -780,16 +918,13 @@ class _RehearsalPageState extends State<RehearsalPage> {
               ),
             ],
           ),
-
-          // Ajustador de BPM
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
                 key: const Key('rehearsal-bpm-dec'),
                 tooltip: 'Bajar tempo 2 BPM',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.remove, size: 18),
+                icon: const Icon(Icons.remove),
                 onPressed: () => _controller.setBpm(_state.bpm - 2),
               ),
               Semantics(
@@ -797,20 +932,80 @@ class _RehearsalPageState extends State<RehearsalPage> {
                 child: Text(
                   '${_state.bpm}',
                   key: const Key('rehearsal-bpm-text'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                  style: AppTheme.monoStyle(
+                    context,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
               IconButton(
                 key: const Key('rehearsal-bpm-inc'),
                 tooltip: 'Subir tempo 2 BPM',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(Icons.add),
                 onPressed: () => _controller.setBpm(_state.bpm + 2),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepperControlCard extends StatelessWidget {
+  const _StepperControlCard({
+    required this.label,
+    required this.valueText,
+    required this.decrementKey,
+    required this.incrementKey,
+    required this.onDecrement,
+    required this.onIncrement,
+    this.valueColor,
+  });
+
+  final String label;
+  final String valueText;
+  final Key decrementKey;
+  final Key incrementKey;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return MswSurfaceCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: MswSpacing.md,
+        vertical: MswSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: theme.textTheme.titleSmall),
+          ),
+          IconButton(
+            key: decrementKey,
+            onPressed: onDecrement,
+            icon: const Icon(Icons.remove),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: MswSpacing.xs),
+            child: Text(
+              valueText,
+              style: AppTheme.monoStyle(
+                context,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: valueColor ?? theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          IconButton(
+            key: incrementKey,
+            onPressed: onIncrement,
+            icon: const Icon(Icons.add),
           ),
         ],
       ),

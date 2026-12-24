@@ -508,4 +508,68 @@ Y todos veran cuan grande es Dios
       expect(find.text('Verso 2'), findsNWidgets(2));
     },
   );
+
+  testWidgets(
+    'resolves generic Sección 1/2/3 into Verso 1/2 and shows verse picker',
+    (tester) async {
+      final genericSong = await repository.create(
+        const SongDocument(
+          title: 'Canción Genérica',
+          originalKey: 'C',
+          sections: [
+            SongSection(
+              name: 'Sección 1',
+              position: 0,
+              lines: [
+                SongLine(content: 'Primera estrofa linea uno', position: 0),
+                SongLine(content: 'Primera estrofa linea dos', position: 1),
+              ],
+            ),
+            SongSection(
+              name: 'Sección 2',
+              position: 1,
+              lines: [
+                SongLine(content: 'Alabamos tu nombre Dios', position: 0),
+                SongLine(content: 'Por siempre fiel', position: 1),
+              ],
+            ),
+            SongSection(
+              name: 'Sección 3',
+              position: 2,
+              lines: [
+                SongLine(content: 'Segunda estrofa linea uno', position: 0),
+                SongLine(content: 'Segunda estrofa linea dos', position: 1),
+              ],
+            ),
+            SongSection(
+              name: 'Sección 4',
+              position: 3,
+              lines: [
+                SongLine(content: 'Alabamos tu nombre Dios', position: 0),
+                SongLine(content: 'Por siempre fiel', position: 1),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(createWidget(song: genericSong));
+      await tester.pumpAndSettle();
+
+      // Open verse picker from Verso quick-add button
+      final versoChip = find.byKey(const Key('add-section-verso'));
+      await tester.ensureVisible(versoChip);
+      await tester.tap(versoChip);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Agregar Verso'), findsOneWidget);
+      expect(find.byKey(const Key('select-section-verso-1')), findsOneWidget);
+      expect(find.byKey(const Key('select-section-verso-2')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('select-section-verso-2')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verso 2'), findsWidgets);
+    },
+  );
 }

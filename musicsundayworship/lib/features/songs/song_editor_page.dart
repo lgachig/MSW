@@ -11,6 +11,27 @@ import 'song_photo_page.dart';
 class SongTextParser {
   const SongTextParser._();
 
+  static final RegExp _genericSectionNamePattern = RegExp(
+    r'^Sección\s+\d+$',
+    caseSensitive: false,
+  );
+
+  static bool _isGenericSectionName(String name) {
+    final trimmed = name.trim();
+    return trimmed.isEmpty || _genericSectionNamePattern.hasMatch(trimmed);
+  }
+
+  static bool _looksLikeExplicitDelimiterHeader(String line) {
+    final trimmed = line.trim();
+    return trimmed.startsWith('#') ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('(') ||
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('//') ||
+        trimmed.startsWith('--') ||
+        trimmed.endsWith(':');
+  }
+
   static List<SongSection> parse(String text) {
     final sections = <SongSection>[];
     final blocks = text.replaceAll('\r\n', '\n').split(RegExp(r'\n\s*\n'));
@@ -18,11 +39,29 @@ class SongTextParser {
       final lines = <SongLine>[];
       final pending = <ChordPlacementData>[];
       final sourceLines = blocks[sectionIndex].split('\n');
-      final headingMatch = RegExp(r'^##\s+(.+?)\s*$')
-          .firstMatch(sourceLines.first.trim());
-      final sectionName =
-          headingMatch?.group(1) ?? 'Sección ${sections.length + 1}';
-      for (final sourceLine in sourceLines.skip(headingMatch == null ? 0 : 1)) {
+      final firstTrimmed = sourceLines.first.trim();
+      final headingMatch = RegExp(r'^##\s+(.+?)\s*$').firstMatch(firstTrimmed);
+
+      String? headerName = headingMatch?.group(1);
+      var skipFirstLine = headingMatch != null;
+
+      if (headerName == null && firstTrimmed.isNotEmpty) {
+        final isChordHeader = _parseChordLine(sourceLines.first) != null;
+        if (!isChordHeader &&
+            (_looksLikeExplicitDelimiterHeader(firstTrimmed) ||
+                sourceLines.length > 1)) {
+          final detectedHeader = LyricsStructureSuggester.matchHeader(
+            firstTrimmed,
+          );
+          if (detectedHeader != null) {
+            headerName = detectedHeader.rawName;
+            skipFirstLine = true;
+          }
+        }
+      }
+
+      final sectionName = headerName ?? 'Sección ${sections.length + 1}';
+      for (final sourceLine in sourceLines.skip(skipFirstLine ? 1 : 0)) {
         final placements = _parseChordLine(sourceLine);
         if (placements != null) {
           pending
@@ -127,6 +166,66 @@ class SongTextParser {
 
   static bool _isStandalonePunctuation(String value) =>
       value.isEmpty || RegExp(r'^[^A-Za-zÁÉÍÓÚáéíóúÑñ0-9]+$').hasMatch(value);
+
+  static List<SongSection> parseWithAutoSections(String text) {
+    final parsed = parse(text);
+    if (parsed.isEmpty) return parsed;
+
+    final allGeneric = parsed.every((sec) => _isGenericSectionName(sec.name));
+    if (!allGeneric) return parsed;
+
+    if (parsed.length == 1 && parsed.single.lines.length >= 8) {
+      final proposal = LyricsStructureSuggester.suggestFromText(text);
+      if (proposal.sections.length > 1) {
+        return proposal.sections;
+      }
+      return parsed;
+    }
+
+    if (parsed.length <= 1) return parsed;
+
+    final proposal = LyricsStructureSuggester.suggestFromSections(parsed);
+    if (proposal.sections.isEmpty) return parsed;
+
+    var verseCount = 0;
+    var bridgeCount = 0;
+    return List.unmodifiable([
+      for (var i = 0; i < parsed.length; i++)
+        () {
+          final original = parsed[i];
+          if (i < proposal.items.length && proposal.items.length == parsed.length) {
+            final item = proposal.items[i];
+            return SongSection(
+              name: item.name,
+              position: i,
+              lines: original.lines,
+            );
+          }
+          if (i < proposal.sections.length) {
+            final suggested = proposal.sections[i];
+            return SongSection(
+              name: suggested.name,
+              position: i,
+              lines: original.lines,
+            );
+          }
+          if (i >= parsed.length - 1 && parsed.length >= 3) {
+            bridgeCount++;
+            return SongSection(
+              name: bridgeCount > 1 ? 'Puente $bridgeCount' : 'Puente',
+              position: i,
+              lines: original.lines,
+            );
+          }
+          verseCount++;
+          return SongSection(
+            name: 'Verso $verseCount',
+            position: i,
+            lines: original.lines,
+          );
+        }(),
+    ]);
+  }
 
   static String format(List<SongSection> sections) => [
     for (var sectionIndex = 0; sectionIndex < sections.length; sectionIndex++)
@@ -271,7 +370,7 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
       originalKey: _key.text.trim(),
       tempo: int.tryParse(_tempo.text.trim()),
       timeSignature: _optional(_timeSignature.text),
-      sections: SongTextParser.parse(_lyrics.text),
+      sections: SongTextParser.parseWithAutoSections(_lyrics.text),
     );
     final repository = ref.read(songRepositoryProvider);
     try {
@@ -445,7 +544,7 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
             const SizedBox(height: MswSpacing.sm),
             TextFormField(
               controller: _lyrics,
-              minLines: 12,
+              minLines: 9,
               maxLines: 20,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
               decoration: const InputDecoration(
@@ -453,6 +552,13 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
                 hintText: 'G        C\nTu amor no cambia',
                 alignLabelWithHint: true,
               ),
+            ),
+            const SizedBox(height: MswSpacing.xs),
+            MswActionTileCard(
+              key: const Key('auto-split-sections-button'),
+              title: 'Sugerir estructura',
+              subtitle: 'Divide la letra en Verso, Coro y Puente automáticamente.',
+              onTap: _detectSectionsInLyrics,
             ),
             const SizedBox(height: MswSpacing.md),
             MswPrimaryButton(
@@ -518,6 +624,24 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _detectSectionsInLyrics() {
+    final raw = _lyrics.text;
+    if (raw.trim().isEmpty) return;
+    final detected = SongTextParser.parseWithAutoSections(raw);
+    if (detected.isEmpty) return;
+    final formatted = SongTextParser.format(detected);
+    setState(() {
+      _lyrics.text = formatted;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Secciones detectadas: ${detected.map((s) => s.name).join(' · ')}',
         ),
       ),
     );

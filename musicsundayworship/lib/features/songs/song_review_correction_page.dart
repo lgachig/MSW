@@ -154,7 +154,9 @@ class _SongReviewCorrectionPageState
 
     try {
       final repository = ref.read(songRepositoryProvider);
-      final sections = SongTextParser.parse(_lyricsController.text);
+      final sections = SongTextParser.parseWithAutoSections(
+        _lyricsController.text,
+      );
 
       final document = SongDocument(
         id: widget.songId,

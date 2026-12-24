@@ -199,8 +199,37 @@ class _SongStructureEditorPageState
     });
   }
 
+  List<SongSection> get _resolvedSongSections {
+    final raw = widget.song.sections;
+    if (raw.isEmpty) return raw;
+    final genericPattern = RegExp(r'^secci[oó]n\s*\d*$', caseSensitive: false);
+    final allGeneric = raw.every((sec) {
+      final trimmed = sec.name.trim();
+      return trimmed.isEmpty ||
+          (genericPattern.hasMatch(trimmed) &&
+              LyricsStructureSuggester.matchHeader(trimmed) == null);
+    });
+    if (!allGeneric) return raw;
+
+    final proposal = LyricsStructureSuggester.suggestFromSections(raw);
+    if (proposal.sections.length == raw.length) {
+      return [
+        for (var i = 0; i < raw.length; i++)
+          SongSection(
+            name: proposal.sections[i].name,
+            position: raw[i].position,
+            lines: raw[i].lines,
+          ),
+      ];
+    }
+    if (proposal.sections.isNotEmpty) {
+      return proposal.sections;
+    }
+    return raw;
+  }
+
   List<SongSection> _getMatchingSongSections(SectionType type) {
-    return widget.song.sections.where((sec) {
+    return _resolvedSongSections.where((sec) {
       final header = LyricsStructureSuggester.matchHeader(sec.name);
       final secType = header?.type ?? SectionType.fromString(sec.name);
       return secType == type;
@@ -253,177 +282,118 @@ class _SongStructureEditorPageState
     SectionType type,
     List<SongSection> matchingSections,
   ) async {
-    final bgColor = SectionStyle.backgroundColor(type);
-    final borderColor = SectionStyle.borderColor(type);
-    final textColor = SectionStyle.textColor(type);
+    final textColor = SectionStyle.textColor(
+      type,
+      brightness: Theme.of(context).brightness,
+    );
 
-    await showModalBottomSheet<void>(
+    await showMswBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
+      title: 'Agregar ${type.displayName}',
+      subtitle:
+          'Selecciona cuál ${type.displayName.toLowerCase()} deseas añadir a la estructura:',
       builder: (bottomSheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: bgColor,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Icon(SectionStyle.icon(type), color: textColor, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Agregar ${type.displayName}',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            'Selecciona cuál ${type.displayName.toLowerCase()} deseas añadir a la estructura:',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(bottomSheetContext).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+        final theme = Theme.of(bottomSheetContext);
+        final tokens = AppTheme.tokensOf(bottomSheetContext);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(bottomSheetContext).size.height * 0.45,
+              ),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: matchingSections.length,
+                separatorBuilder: (_, _) => const SizedBox(height: MswSpacing.xs),
+                itemBuilder: (context, idx) {
+                  final sec = matchingSections[idx];
+                  final snippet = sec.lines
+                      .map((l) => l.content.trim())
+                      .where((t) => t.isNotEmpty)
+                      .take(2)
+                      .join(' / ');
 
-                // List of matching sections
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.45,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: matchingSections.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, idx) {
-                      final sec = matchingSections[idx];
-                      final snippet = sec.lines
-                          .map((l) => l.content.trim())
-                          .where((t) => t.isNotEmpty)
-                          .take(2)
-                          .join(' / ');
-
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          key: Key('select-section-${sec.name.toLowerCase().replaceAll(' ', '-')}'),
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () {
-                            Navigator.of(bottomSheetContext).pop();
-                            _addSectionItem(type: type, name: sec.name);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: bgColor.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: borderColor),
-                            ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: borderColor.withValues(alpha: 0.3),
-                                  child: Text(
-                                    '${idx + 1}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        sec.name,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                          color: textColor,
-                                        ),
-                                      ),
-                                      if (snippet.isNotEmpty) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          snippet,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontStyle: FontStyle.italic,
-                                            color: Colors.grey.shade700,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                Icon(Icons.add_circle_outline, color: textColor, size: 22),
-                              ],
+                  return MswSurfaceCard(
+                    key: Key(
+                      'select-section-${sec.name.toLowerCase().replaceAll(' ', '-')}',
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MswSpacing.sm,
+                      vertical: MswSpacing.sm,
+                    ),
+                    onTap: () {
+                      Navigator.of(bottomSheetContext).pop();
+                      _addSectionItem(type: type, name: sec.name);
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: tokens.accentSoftBackground,
+                            borderRadius: BorderRadius.circular(MswRadius.sm),
+                          ),
+                          child: Center(
+                            child: Text(
+                              '${idx + 1}',
+                              style: AppTheme.monoStyle(
+                                bottomSheetContext,
+                                fontSize: 13,
+                                color: tokens.accentSoftForeground,
+                              ),
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-                const Divider(),
-
-                // Option to add a new generic section (e.g. "Verso 3")
-                ListTile(
-                  key: const Key('add-new-custom-section-tile'),
-                  dense: true,
-                  leading: const Icon(Icons.add, color: Colors.blueAccent),
-                  title: Text(
-                    'Crear nuevo ${type.displayName} (${type.displayName} ${_items.where((i) => i.type == type).length + 1})',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                  onTap: () {
-                    Navigator.of(bottomSheetContext).pop();
-                    final count = _items.where((i) => i.type == type).length + 1;
-                    _addSectionItem(type: type, name: '${type.displayName} $count');
-                  },
-                ),
-              ],
+                        const SizedBox(width: MswSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                sec.name,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: textColor,
+                                ),
+                              ),
+                              if (snippet.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  snippet,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.add_circle_outline,
+                          color: tokens.accentSoftForeground,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
+            const SizedBox(height: MswSpacing.sm),
+            MswActionTileCard(
+              key: const Key('add-new-custom-section-tile'),
+              title:
+                  'Crear nuevo ${type.displayName} (${type.displayName} ${_items.where((i) => i.type == type).length + 1})',
+              leading: Icon(Icons.add, color: tokens.accentSoftForeground),
+              onTap: () {
+                Navigator.of(bottomSheetContext).pop();
+                final count = _items.where((i) => i.type == type).length + 1;
+                _addSectionItem(type: type, name: '${type.displayName} $count');
+              },
+            ),
+          ],
         );
       },
     );
