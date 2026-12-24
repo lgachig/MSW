@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ai_server_repository.dart';
 import '../../data/privacy_consent_repository.dart';
 import '../../data/theme_repository.dart';
 import '../../theme/app_theme.dart';
@@ -8,13 +9,14 @@ import '../../theme/msw_components.dart';
 import 'ai_activity_page.dart';
 import 'offline_photo_queue.dart';
 import 'offline_queue_page.dart';
+import 'remote_digitize_service.dart';
 
 /// Versión pública y build sincronizados con `pubspec.yaml`.
 class AppVersionInfo {
   const AppVersionInfo._();
 
-  static const String version = '1.1.0';
-  static const String buildNumber = '2';
+  static const String version = '1.1.1';
+  static const String buildNumber = '3';
   static const String fullVersion = '$version+$buildNumber';
   static const String displayLabel = 'v$version (build $buildNumber)';
 }
@@ -269,6 +271,16 @@ class PrivacySettingsPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: MswSpacing.md),
                 Text(
+                  'SERVIDOR IA (ENLACE REMOTO)',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                const _AiServerConfigCard(),
+                const SizedBox(height: MswSpacing.md),
+                Text(
                   'ACERCA DE LA APP',
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: tokens.accentSoftForeground,
@@ -301,6 +313,21 @@ class PrivacySettingsPage extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            MswSurfaceCard(
+              padding: const EdgeInsets.all(MswSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('v1.1.1 (build 3)', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: MswSpacing.xxs),
+                  Text(
+                    '• URL del servidor de IA editable y verificable desde Ajustes y privacidad sin recompilar.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: MswSpacing.xs),
             MswSurfaceCard(
               padding: const EdgeInsets.all(MswSpacing.sm),
               child: Column(
@@ -408,6 +435,181 @@ class _ConsentOptionTile extends StatelessWidget {
                 ? Icons.radio_button_checked
                 : Icons.radio_button_unchecked,
             color: selected ? tokens.accentSoftForeground : tokens.subtleText,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AiServerConfigCard extends ConsumerStatefulWidget {
+  const _AiServerConfigCard();
+
+  @override
+  ConsumerState<_AiServerConfigCard> createState() =>
+      _AiServerConfigCardState();
+}
+
+class _AiServerConfigCardState extends ConsumerState<_AiServerConfigCard> {
+  final _urlController = TextEditingController();
+  bool _dirty = false;
+  bool _testing = false;
+  bool? _lastCheckOk;
+  String? _statusMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController.text = normalizeAiServerUrl(
+      AiServerRepository.compileTimeDefaultUrl,
+    );
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveUrl() async {
+    final normalized = normalizeAiServerUrl(_urlController.text);
+    if (normalized.isNotEmpty) {
+      final uri = Uri.tryParse(normalized);
+      if (uri == null ||
+          !uri.hasAuthority ||
+          (uri.scheme != 'https' && uri.scheme != 'http')) {
+        setState(() {
+          _lastCheckOk = false;
+          _statusMessage =
+              'Ingresa una URL válida (por ejemplo https://...devtunnels.ms).';
+        });
+        return;
+      }
+    }
+    await ref.read(aiServerRepositoryProvider).saveBaseUrl(normalized);
+    if (!mounted) return;
+    setState(() {
+      _dirty = false;
+      _urlController.text = normalized.isNotEmpty
+          ? normalized
+          : normalizeAiServerUrl(AiServerRepository.compileTimeDefaultUrl);
+      _lastCheckOk = true;
+      _statusMessage = normalized.isEmpty
+          ? 'URL restablecida al valor predeterminado.'
+          : 'URL guardada en el teléfono.';
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_statusMessage!)),
+    );
+  }
+
+  Future<void> _testConnection() async {
+    final candidate = normalizeAiServerUrl(_urlController.text);
+    setState(() {
+      _testing = true;
+      _statusMessage = null;
+      _lastCheckOk = null;
+    });
+    try {
+      final service = ref.read(remoteDigitizeServiceProvider);
+      if (service is HttpRemoteDigitizeService) {
+        await service.checkHealth(overrideUrl: candidate);
+      } else {
+        await HttpRemoteDigitizeService(
+          baseUrl: candidate,
+        ).checkHealth(overrideUrl: candidate);
+      }
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _lastCheckOk = true;
+        _statusMessage = 'Servidor IA conectado correctamente (/health ok).';
+      });
+    } on DigitizeException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _lastCheckOk = false;
+        _statusMessage = error.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _lastCheckOk = false;
+        _statusMessage = 'No se pudo probar la conexión: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    final savedUrlAsync = ref.watch(aiServerUrlProvider);
+    final savedUrl = savedUrlAsync.value;
+    if (!_dirty && savedUrl != null && _urlController.text != savedUrl) {
+      _urlController.text = savedUrl;
+    }
+
+    return MswSurfaceCard(
+      key: const Key('ai-server-config-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Si cambia el enlace público de tu servidor en la computadora, pégalo aquí sin volver a instalar la app.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: MswSpacing.sm),
+          TextField(
+            key: const Key('ai-server-url-input'),
+            controller: _urlController,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            style: AppTheme.monoStyle(context, fontSize: 13),
+            decoration: const InputDecoration(
+              labelText: 'URL del servidor IA',
+              hintText: 'https://tu-tunel.devtunnels.ms',
+            ),
+            onChanged: (_) => _dirty = true,
+          ),
+          if (_statusMessage != null) ...[
+            const SizedBox(height: MswSpacing.xs),
+            Text(
+              _statusMessage!,
+              key: const Key('ai-server-status-text'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _lastCheckOk == true
+                    ? (theme.brightness == Brightness.dark
+                          ? Colors.green.shade300
+                          : Colors.green.shade700)
+                    : tokens.destructive,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: MswSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: MswSecondaryButton(
+                  key: const Key('test-ai-server-url-button'),
+                  icon: _testing ? null : Icons.wifi_tethering,
+                  label: _testing ? 'Probando…' : 'Probar',
+                  onPressed: _testing ? null : _testConnection,
+                ),
+              ),
+              const SizedBox(width: MswSpacing.xs),
+              Expanded(
+                child: MswPrimaryButton(
+                  key: const Key('save-ai-server-url-button'),
+                  icon: Icons.save_outlined,
+                  label: 'Guardar URL',
+                  onPressed: _saveUrl,
+                ),
+              ),
+            ],
           ),
         ],
       ),

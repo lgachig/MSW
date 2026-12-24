@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import '../../data/ai_server_repository.dart';
 import '../../music_engine/chord.dart';
 import '../../music_engine/music_key_detector.dart';
 
@@ -205,17 +206,22 @@ abstract interface class MedleyDigitizeService {
 
 class HttpRemoteDigitizeService
     implements RemoteDigitizeService, MedleyDigitizeService {
-  HttpRemoteDigitizeService({required this.baseUrl, http.Client? client})
-    : _client = client ?? http.Client();
+  HttpRemoteDigitizeService({
+    required this.baseUrl,
+    this.resolveBaseUrl,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
 
   final String baseUrl;
+  final FutureOr<String> Function()? resolveBaseUrl;
   final http.Client _client;
 
-  Uri _validatedBaseUri() {
-    final configuredUrl = baseUrl.trim();
+  Future<Uri> _validatedBaseUri() async {
+    final resolved = resolveBaseUrl == null ? baseUrl : await resolveBaseUrl!();
+    final configuredUrl = resolved.trim();
     if (configuredUrl.isEmpty) {
       throw const DigitizeException(
-        'Configura MSW_DIGITIZE_API_URL para habilitar la digitalización con IA.',
+        'Configura la URL del servidor IA en Ajustes y privacidad para habilitar la digitalización con IA.',
       );
     }
 
@@ -228,6 +234,51 @@ class HttpRemoteDigitizeService
       );
     }
     return uri;
+  }
+
+  /// Verifica conectividad con `GET /health` del servidor configurado.
+  Future<void> checkHealth({
+    String? overrideUrl,
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final raw = (overrideUrl ?? (resolveBaseUrl == null ? baseUrl : await resolveBaseUrl!()))
+        .trim();
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      throw const DigitizeException(
+        'Ingresa una URL válida (por ejemplo https://...devtunnels.ms).',
+      );
+    }
+    try {
+      final response = await _client.get(uri.resolve('/health')).timeout(timeout);
+      if (response.statusCode != 200) {
+        throw DigitizeException(
+          'El servidor respondió HTTP ${response.statusCode}. Verifica que uvicorn esté encendido.',
+        );
+      }
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is! Map<String, dynamic> || body['status'] != 'ok') {
+        throw const DigitizeException(
+          'La URL no corresponde al backend de MSW (/health inválido).',
+        );
+      }
+    } on DigitizeException {
+      rethrow;
+    } on TimeoutException {
+      throw const DigitizeException(
+        'Tiempo agotado al conectar con el servidor IA.',
+      );
+    } on FormatException {
+      throw const DigitizeException(
+        'El servidor respondió algo inesperado (revisa que el puerto sea público).',
+      );
+    } on Exception {
+      throw const DigitizeException(
+        'No se pudo conectar con el servidor. Verifica que esté encendido y con túnel activo.',
+      );
+    }
   }
 
   Future<http.MultipartFile> _multipartFile(
@@ -332,7 +383,7 @@ class HttpRemoteDigitizeService
 
   @override
   Future<DigitizedSong> digitize(String imagePath) async {
-    final uri = _validatedBaseUri();
+    final uri = await _validatedBaseUri();
     final request = http.MultipartRequest('POST', uri.resolve('/digitize'));
     request.files.add(await _multipartFile('image', imagePath));
     return _sendMultipart(request, DigitizedSong.fromJson);
@@ -345,7 +396,7 @@ class HttpRemoteDigitizeService
         'Agrega al menos una foto para digitalizar el medley.',
       );
     }
-    final uri = _validatedBaseUri();
+    final uri = await _validatedBaseUri();
     final request = http.MultipartRequest(
       'POST',
       uri.resolve('/digitize-medley'),
@@ -377,8 +428,11 @@ class HttpRemoteDigitizeService
 }
 
 final remoteDigitizeServiceProvider = Provider<RemoteDigitizeService>((ref) {
-  const baseUrl = String.fromEnvironment('MSW_DIGITIZE_API_URL');
-  return HttpRemoteDigitizeService(baseUrl: baseUrl);
+  final repo = ref.watch(aiServerRepositoryProvider);
+  return HttpRemoteDigitizeService(
+    baseUrl: AiServerRepository.compileTimeDefaultUrl,
+    resolveBaseUrl: repo.readBaseUrl,
+  );
 });
 
 final medleyDigitizeServiceProvider = Provider<MedleyDigitizeService>((ref) {
@@ -386,6 +440,9 @@ final medleyDigitizeServiceProvider = Provider<MedleyDigitizeService>((ref) {
   if (base is MedleyDigitizeService) {
     return base as MedleyDigitizeService;
   }
-  const baseUrl = String.fromEnvironment('MSW_DIGITIZE_API_URL');
-  return HttpRemoteDigitizeService(baseUrl: baseUrl);
+  final repo = ref.watch(aiServerRepositoryProvider);
+  return HttpRemoteDigitizeService(
+    baseUrl: AiServerRepository.compileTimeDefaultUrl,
+    resolveBaseUrl: repo.readBaseUrl,
+  );
 });
