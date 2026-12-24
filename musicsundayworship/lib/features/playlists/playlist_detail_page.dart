@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/playlist_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../songs/song_detail_page.dart';
 import 'playlist_dialogs.dart';
 import 'playlist_setlist_page.dart';
@@ -80,7 +82,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     if (current == null) return;
     final result = await showPlaylistMetadataDialog(
       context,
-      title: 'Editar playlist',
+      title: 'Editar datos',
       confirmLabel: 'Guardar',
       initialName: current.name,
       initialDate: current.serviceDate,
@@ -104,13 +106,15 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final result = await showPlaylistMetadataDialog(
       context,
       title: 'Duplicar playlist',
-      confirmLabel: 'Duplicar',
+      confirmLabel: 'Crear copia',
       initialName: '${current.name} (copia)',
       initialDate: current.serviceDate.add(const Duration(days: 7)),
       initialNotes: current.notes,
     );
     if (result == null || !mounted) return;
-    final copy = await ref.read(playlistRepositoryProvider).duplicate(
+    final copy = await ref
+        .read(playlistRepositoryProvider)
+        .duplicate(
           id,
           newName: result.name,
           newServiceDate: result.serviceDate,
@@ -126,10 +130,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     if (copy.id != null) {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => PlaylistDetailPage(
-            playlistId: copy.id!,
-            initialPlaylist: copy,
-          ),
+          builder: (_) =>
+              PlaylistDetailPage(playlistId: copy.id!, initialPlaylist: copy),
         ),
       );
     }
@@ -140,11 +142,13 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     if (current == null) return;
     final songs = await ref.read(songRepositoryProvider).readAll();
     if (!mounted) return;
-    final selected = await showModalBottomSheet<({SongDocument song, String? key})>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _SongPickerSheet(songs: songs),
-    );
+    final selected =
+        await showMswBottomSheet<({SongDocument song, String? key})>(
+          context: context,
+          title: 'Agregar al repertorio',
+          subtitle: 'Elige una canción y su tono para este servicio.',
+          builder: (_) => _SongPickerSheet(songs: songs),
+        );
     if (selected == null || selected.song.id == null || !mounted) return;
 
     final newItem = PlaylistSongItem(
@@ -164,50 +168,51 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final item = current.items[index];
     final originalKey = item.song?.originalKey;
 
-    final chosen = await showModalBottomSheet<({String? key, bool reset})>(
+    final chosen = await showMswBottomSheet<({String? key, bool reset})>(
       context: context,
+      title: 'Cambiar tono',
+      subtitle: item.song?.title ?? 'Canción',
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        final tokens = AppTheme.tokensOf(sheetContext);
+        final theme = Theme.of(sheetContext);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (originalKey != null && originalKey.trim().isNotEmpty) ...[
+              MswActionTileCard(
+                key: const Key('reset-original-key-option'),
+                title: 'Usar tono original ($originalKey)',
+                subtitle: item.assignedKey == null
+                    ? 'Seleccionado actualmente'
+                    : null,
+                onTap: () => Navigator.of(
+                  sheetContext,
+                ).pop((key: originalKey, reset: true)),
+              ),
+              const SizedBox(height: MswSpacing.sm),
+            ],
+            Wrap(
+              spacing: MswSpacing.xs,
+              runSpacing: MswSpacing.xs,
               children: [
-                Text(
-                  'Tono para ${item.song?.title ?? 'la canción'}',
-                  style: Theme.of(sheetContext).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                if (originalKey != null && originalKey.trim().isNotEmpty)
-                  ListTile(
-                    key: const Key('reset-original-key-option'),
-                    leading: const Icon(Icons.restore),
-                    title: Text('Usar tono original ($originalKey)'),
-                    selected: item.assignedKey == null,
+                for (final keyOption in playlistKeyOptions)
+                  _KeyChoicePill(
+                    key: Key('pick-key-$keyOption'),
+                    label: keyOption,
+                    selected: item.effectiveKey == keyOption,
+                    accentForeground: tokens.accentSoftForeground,
+                    accentBackground: tokens.accentSoftBackground,
+                    surface: tokens.surface,
+                    border: tokens.border,
+                    textTheme: theme.textTheme,
                     onTap: () => Navigator.of(
                       sheetContext,
-                    ).pop((key: originalKey, reset: true)),
+                    ).pop((key: keyOption, reset: false)),
                   ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final keyOption in playlistKeyOptions)
-                      ChoiceChip(
-                        key: Key('pick-key-$keyOption'),
-                        label: Text(keyOption),
-                        selected: item.effectiveKey == keyOption,
-                        onSelected: (_) => Navigator.of(
-                          sheetContext,
-                        ).pop((key: keyOption, reset: false)),
-                      ),
-                  ],
-                ),
               ],
             ),
-          ),
+          ],
         );
       },
     );
@@ -218,6 +223,43 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         ? item.copyWith(clearAssignedKey: true)
         : item.copyWith(assignedKey: chosen.key);
     await _persistPlaylist(current.copyWith(items: updatedItems));
+  }
+
+  Future<void> _openItemMenu(int index) async {
+    final current = _playlist;
+    if (current == null || index < 0 || index >= current.items.length) return;
+    final action = await showMswBottomSheet<String>(
+      context: context,
+      title: 'Ítem del repertorio',
+      subtitle: current.name,
+      builder: (sheetCtx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MswActionTileCard(
+            title: 'Cambiar tono',
+            onTap: () => Navigator.of(sheetCtx).pop('key'),
+          ),
+          const SizedBox(height: MswSpacing.xs),
+          MswActionTileCard(
+            title: 'Quitar de la playlist',
+            subtitle: 'Se mantiene en la Biblioteca.',
+            destructive: true,
+            onTap: () => Navigator.of(sheetCtx).pop('remove'),
+          ),
+          const SizedBox(height: MswSpacing.xs),
+          MswSecondaryButton(
+            label: 'Cancelar',
+            onPressed: () => Navigator.of(sheetCtx).pop(),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'key') {
+      await _pickAssignedKey(index);
+    } else if (action == 'remove') {
+      await _removeItem(index);
+    }
   }
 
   Future<void> _onReorderItem(int oldIndex, int newIndex) async {
@@ -236,21 +278,26 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     await _persistPlaylist(current.copyWith(items: updatedItems));
   }
 
+  void _openSetlist(PreparedServicePlaylist prepared) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlaylistSetlistPage(prepared: prepared),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final playlist = _playlist;
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(playlist?.name ?? 'Playlist'),
-            if (playlist != null)
-              Text(
-                formatServiceDate(playlist.serviceDate),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-          ],
+        titleSpacing: 0,
+        title: Text(
+          playlist == null ? 'Playlist' : formatServiceDate(playlist.serviceDate),
+          style: theme.textTheme.bodySmall,
         ),
         actions: [
           if (playlist != null) ...[
@@ -263,25 +310,22 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             IconButton(
               key: const Key('detail-duplicate-playlist'),
               tooltip: 'Duplicar playlist',
-              icon: const Icon(Icons.copy),
+              icon: const Icon(Icons.copy_outlined),
               onPressed: _duplicatePlaylist,
             ),
           ],
         ],
       ),
-      body: _buildBody(context, playlist),
-      floatingActionButton: playlist == null
-          ? null
-          : FloatingActionButton.extended(
-              key: const Key('add-song-to-playlist'),
-              onPressed: _addSong,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar canción'),
-            ),
+      body: _buildBody(context, playlist, theme, tokens),
     );
   }
 
-  Widget _buildBody(BuildContext context, ServicePlaylist? playlist) {
+  Widget _buildBody(
+    BuildContext context,
+    ServicePlaylist? playlist,
+    ThemeData theme,
+    MswThemeTokens tokens,
+  ) {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -292,199 +336,334 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final prepared =
         _prepared ?? PreparedServicePlaylist.fromPlaylist(playlist);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.event, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Servicio: ${formatServiceDate(playlist.serviceDate)}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            if (playlist.notes != null &&
-                                playlist.notes!.trim().isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  playlist.notes!,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                          ],
-                        ),
+    return SafeArea(
+      top: false,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              MswSpacing.md,
+              MswSpacing.xs,
+              MswSpacing.md,
+              MswSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(playlist.name, style: theme.textTheme.displaySmall),
+                const SizedBox(height: MswSpacing.xxs),
+                Row(
+                  children: [
+                    MswMetaBadge(
+                      label:
+                          '${playlist.items.length} ${playlist.items.length == 1 ? 'canción' : 'canciones'}',
+                    ),
+                    const SizedBox(width: MswSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        prepared.transposedCount > 0
+                            ? '${prepared.transposedCount} '
+                                  '${prepared.transposedCount == 1 ? 'canción transpuesta' : 'canciones transpuestas'} '
+                                  'al abrir'
+                            : 'Todas las canciones en su tono original',
+                        style: theme.textTheme.bodySmall,
                       ),
-                      Chip(
-                        label: Text(
-                          '${playlist.items.length} '
-                          '${playlist.items.length == 1 ? 'canción' : 'canciones'}',
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (playlist.items.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            prepared.transposedCount > 0
-                                ? '${prepared.transposedCount} '
-                                      '${prepared.transposedCount == 1 ? 'canción transpuesta' : 'canciones transpuestas'} '
-                                      'al abrir'
-                                : 'Todas las canciones en su tono original',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        FilledButton.tonalIcon(
-                          key: const Key('open-transposed-setlist'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  PlaylistSetlistPage(prepared: prepared),
-                            ),
-                          ),
-                          icon: const Icon(Icons.play_lesson, size: 18),
-                          label: const Text('Ver repertorio transpuesto'),
-                        ),
-                      ],
                     ),
                   ],
+                ),
+                if (playlist.notes != null &&
+                    playlist.notes!.trim().isNotEmpty) ...[
+                  const SizedBox(height: MswSpacing.xs),
+                  Text(playlist.notes!, style: theme.textTheme.bodySmall),
                 ],
-              ),
+                const SizedBox(height: MswSpacing.sm),
+                Row(
+                  children: [
+                    if (playlist.items.isNotEmpty) ...[
+                      Expanded(
+                        child: MswActionTileCard(
+                          title: 'Vista compacta de setlist',
+                          onTap: () => _openSetlist(prepared),
+                        ),
+                      ),
+                      const SizedBox(width: MswSpacing.xs),
+                    ],
+                    Expanded(
+                      child: MswSecondaryButton(
+                        key: const Key('add-song-to-playlist'),
+                        icon: Icons.add,
+                        label: 'Agregar canción',
+                        onPressed: _addSong,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ),
-        Expanded(
-          child: playlist.items.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No hay canciones en esta lista todavía.\n'
-                      'Toca "Agregar canción" para armar el repertorio del servicio.',
-                      textAlign: TextAlign.center,
-                    ),
+          if (playlist.items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MswSpacing.md,
+                MswSpacing.xs,
+                MswSpacing.md,
+                MswSpacing.xs,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'ORDEN DEL SERVICIO',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    letterSpacing: 0.6,
                   ),
-                )
-              : ReorderableListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                  buildDefaultDragHandles: false,
-                  itemCount: prepared.entries.length,
-                  onReorderItem: _onReorderItem,
-                  itemBuilder: (context, index) {
-                    final entry = prepared.entries[index];
-                    final item = entry.item;
-                    final song = item.song;
-                    final effectiveKey = entry.churchKey;
-                    final diff = entry.semitoneDifference;
-                    final hasCustomKey = (diff ?? 0) != 0;
-                    final diffLabel = diff == null
-                        ? null
-                        : Transposer.formatSemitoneDifference(diff);
-
-                    return Card(
-                      key: ValueKey(item.id ?? 'pos_${index}_${item.songId}'),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: Row(
+                ),
+              ),
+            ),
+          Expanded(
+            child: playlist.items.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(MswSpacing.lg),
+                      child: MswSurfaceCard(
+                        padding: const EdgeInsets.all(MswSpacing.lg),
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ReorderableDragStartListener(
-                              index: index,
-                              child: const Padding(
-                                padding: EdgeInsets.only(right: 8),
-                                child: Icon(Icons.drag_handle),
-                              ),
+                            Icon(
+                              Icons.playlist_add,
+                              size: 40,
+                              color: tokens.accentSoftForeground,
                             ),
-                            CircleAvatar(
-                              radius: 14,
-                              child: Text(
-                                '${index + 1}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                        title: Text(
-                          song?.title ?? 'Canción #${item.songId}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+                            const SizedBox(height: MswSpacing.sm),
                             Text(
-                              entry.originalKey != null
-                                  ? 'Original: ${entry.originalKey} · Iglesia: ${effectiveKey ?? '—'}'
-                                  : (song?.author ?? 'Sin tono original'),
+                              'No hay canciones en esta lista todavía.\n'
+                              'Toca "Agregar canción" para armar el repertorio del servicio.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
                             ),
-                            if (diffLabel != null)
-                              Text(
-                                diffLabel,
-                                key: Key('item-semitone-diff-$index'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: hasCustomKey
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                  color: hasCustomKey
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(context).hintColor,
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                : ReorderableListView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      MswSpacing.md,
+                      0,
+                      MswSpacing.md,
+                      MswSpacing.md,
+                    ),
+                    buildDefaultDragHandles: false,
+                    itemCount: prepared.entries.length,
+                    onReorderItem: _onReorderItem,
+                    itemBuilder: (context, index) {
+                      final entry = prepared.entries[index];
+                      final item = entry.item;
+                      final song = item.song;
+                      final effectiveKey = entry.churchKey;
+                      final diff = entry.semitoneDifference;
+                      final hasCustomKey = (diff ?? 0) != 0;
+                      final diffLabel = diff == null
+                          ? null
+                          : Transposer.formatSemitoneDifference(diff);
+
+                      return Padding(
+                        key: ValueKey(item.id ?? 'pos_${index}_${item.songId}'),
+                        padding: const EdgeInsets.only(bottom: MswSpacing.xs),
+                        child: MswSurfaceCard(
+                          onTap: song == null
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => SongDetailPage(
+                                      song: song,
+                                      initialTargetKey: effectiveKey,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ActionChip(
-                              key: Key('item-key-button-$index'),
-                              backgroundColor: hasCustomKey
-                                  ? Theme.of(context).colorScheme.primaryContainer
-                                  : null,
-                              label: Text(
-                                effectiveKey != null
-                                    ? 'Tono: $effectiveKey'
-                                    : 'Tono',
-                              ),
-                              onPressed: () => _pickAssignedKey(index),
-                            ),
-                            IconButton(
-                              key: Key('remove-item-$index'),
-                              tooltip: 'Quitar canción',
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => _removeItem(index),
-                            ),
-                          ],
-                        ),
-                        onTap: song == null
-                            ? null
-                            : () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => SongDetailPage(
-                                    song: song,
-                                    initialTargetKey: effectiveKey,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: MswSpacing.sm,
+                            vertical: MswSpacing.sm,
+                          ),
+                          child: Row(
+                            children: [
+                              ReorderableDragStartListener(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: MswSpacing.xs,
+                                  ),
+                                  child: Icon(
+                                    Icons.drag_handle,
+                                    color: tokens.subtleText,
                                   ),
                                 ),
                               ),
-                      ),
-                    );
-                  },
-                ),
+                              SizedBox(
+                                width: 26,
+                                child: Text(
+                                  (index + 1).toString().padLeft(2, '0'),
+                                  style: AppTheme.monoStyle(
+                                    context,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.accentSoftForeground,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: MswSpacing.xs),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      song?.title ?? 'Canción #${item.songId}',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      entry.originalKey != null
+                                          ? 'Original: ${entry.originalKey} · Iglesia: ${effectiveKey ?? '—'}'
+                                          : (song?.author ?? 'Sin tono original'),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    if (diffLabel != null)
+                                      Text(
+                                        diffLabel,
+                                        key: Key('item-semitone-diff-$index'),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              fontWeight: hasCustomKey
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: hasCustomKey
+                                                  ? tokens.accentSoftForeground
+                                                  : tokens.subtleText,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              ActionChip(
+                                key: Key('item-key-button-$index'),
+                                backgroundColor: hasCustomKey
+                                    ? tokens.accentSoftBackground
+                                    : tokens.surface,
+                                side: BorderSide(
+                                  color: hasCustomKey
+                                      ? tokens.action
+                                      : tokens.border,
+                                ),
+                                label: Text(
+                                  effectiveKey != null
+                                      ? 'Tono: $effectiveKey'
+                                      : 'Tono',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: hasCustomKey
+                                        ? tokens.accentSoftForeground
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                                onPressed: () => _pickAssignedKey(index),
+                              ),
+                              IconButton(
+                                key: Key('remove-item-$index'),
+                                tooltip: 'Quitar canción',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.close,
+                                  size: 18,
+                                  color: tokens.subtleText,
+                                ),
+                                onPressed: () => _removeItem(index),
+                              ),
+                              IconButton(
+                                tooltip: 'Opciones de ítem',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  Icons.more_horiz,
+                                  size: 18,
+                                  color: tokens.subtleText,
+                                ),
+                                onPressed: () => _openItemMenu(index),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          if (playlist.items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MswSpacing.md,
+                MswSpacing.xs,
+                MswSpacing.md,
+                MswSpacing.sm,
+              ),
+              child: MswPrimaryButton(
+                key: const Key('open-transposed-setlist'),
+                icon: Icons.play_arrow_rounded,
+                label: 'Iniciar setlist',
+                onPressed: () => _openSetlist(prepared),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyChoicePill extends StatelessWidget {
+  const _KeyChoicePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.accentForeground,
+    required this.accentBackground,
+    required this.surface,
+    required this.border,
+    required this.textTheme,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color accentForeground;
+  final Color accentBackground;
+  final Color surface;
+  final Color border;
+  final TextTheme textTheme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? accentBackground : surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: MswSpacing.md,
+            vertical: MswSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? accentForeground : border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: textTheme.labelLarge?.copyWith(
+              color: selected ? accentForeground : null,
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -504,6 +683,8 @@ class _SongPickerSheetState extends State<_SongPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     final normalized = _query.trim().toLowerCase();
     final filtered = widget.songs.where((song) {
       if (normalized.isEmpty) return true;
@@ -511,95 +692,121 @@ class _SongPickerSheetState extends State<_SongPickerSheet> {
           (song.author?.toLowerCase().contains(normalized) ?? false);
     }).toList();
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.65,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Agregar canción al servicio',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('playlist-song-search'),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Buscar canción...',
-                  border: OutlineInputBorder(),
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.58,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('playlist-song-search'),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Buscar canción...',
+            ),
+            onChanged: (value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: MswSpacing.xs),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: MswSpacing.xxs),
+                  child: ChoiceChip(
+                    label: const Text('Tono original'),
+                    selected: _selectedKey == null,
+                    onSelected: (_) => setState(() => _selectedKey = null),
+                  ),
                 ),
-                onChanged: (value) => setState(() => _query = value),
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: const Text('Tono original'),
-                        selected: _selectedKey == null,
-                        onSelected: (_) => setState(() => _selectedKey = null),
+                for (final keyOption in playlistKeyOptions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: MswSpacing.xxs),
+                    child: ChoiceChip(
+                      label: Text(keyOption),
+                      selected: _selectedKey == keyOption,
+                      onSelected: (_) => setState(
+                        () => _selectedKey =
+                            _selectedKey == keyOption ? null : keyOption,
                       ),
                     ),
-                    for (final keyOption in playlistKeyOptions)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(keyOption),
-                          selected: _selectedKey == keyOption,
-                          onSelected: (_) => setState(
-                            () => _selectedKey =
-                                _selectedKey == keyOption ? null : keyOption,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: filtered.isEmpty
-                    ? const Center(
-                        child: Text('No hay canciones disponibles en la biblioteca.'),
-                      )
-                    : ListView.builder(
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final song = filtered[index];
-                          final assigned = _selectedKey ?? song.originalKey;
-                          return ListTile(
-                            title: Text(song.title),
-                            subtitle: Text(
-                              [
-                                if (song.author != null) song.author!,
-                                if (song.originalKey != null)
-                                  'Original: ${song.originalKey}',
-                              ].join(' · '),
-                            ),
-                            trailing: assigned != null
-                                ? Chip(label: Text(assigned))
-                                : null,
-                            onTap: () => Navigator.of(context).pop((
-                              song: song,
-                              key: _selectedKey ?? song.originalKey,
-                            )),
-                          );
-                        },
-                      ),
-              ),
-            ],
+                  ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: MswSpacing.xs),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      'No hay canciones disponibles en la biblioteca.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: MswSpacing.xs),
+                    itemBuilder: (context, index) {
+                      final song = filtered[index];
+                      final assigned = _selectedKey ?? song.originalKey;
+                      return MswSurfaceCard(
+                        onTap: () => Navigator.of(context).pop((
+                          song: song,
+                          key: _selectedKey ?? song.originalKey,
+                        )),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MswSpacing.sm,
+                          vertical: MswSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: tokens.accentSoftBackground,
+                                borderRadius: BorderRadius.circular(
+                                  MswRadius.sm,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.music_note,
+                                size: 18,
+                                color: tokens.accentSoftForeground,
+                              ),
+                            ),
+                            const SizedBox(width: MswSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    song.title,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  Text(
+                                    [
+                                      if (song.author != null) song.author!,
+                                      if (song.originalKey != null)
+                                        'Original: ${song.originalKey}',
+                                    ].join(' · '),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (assigned != null)
+                              MswMetaBadge(
+                                label: assigned,
+                                isChordOrPulse: _selectedKey != null,
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }
