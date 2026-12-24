@@ -1,6 +1,9 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
+
 /// Standard 12 musical keys aligned with [SongDetailPage] transposition targets.
 const List<String> playlistKeyOptions = [
   'C',
@@ -48,7 +51,7 @@ class PlaylistMetadataResult {
   final String? notes;
 }
 
-/// Shared modal dialog for creating, editing, or duplicating a playlist.
+/// Shared modal sheet for creating, editing, or duplicating a playlist.
 Future<PlaylistMetadataResult?> showPlaylistMetadataDialog(
   BuildContext context, {
   required String title,
@@ -57,10 +60,18 @@ Future<PlaylistMetadataResult?> showPlaylistMetadataDialog(
   DateTime? initialDate,
   String? initialNotes,
 }) {
-  return showDialog<PlaylistMetadataResult>(
+  final lowerTitle = title.toLowerCase();
+  final subtitle = lowerTitle.contains('duplicar')
+      ? 'Se conservará el orden del repertorio original.'
+      : lowerTitle.contains('editar')
+      ? 'Actualiza el nombre, fecha o notas del servicio.'
+      : 'Crea un repertorio para un servicio o ensayo.';
+
+  return showMswBottomSheet<PlaylistMetadataResult>(
     context: context,
-    builder: (_) => _PlaylistMetadataDialog(
-      title: title,
+    title: title,
+    subtitle: subtitle,
+    builder: (_) => _PlaylistMetadataForm(
       confirmLabel: confirmLabel,
       initialName: initialName,
       initialDate: initialDate ?? nextSundayDate(),
@@ -69,27 +80,24 @@ Future<PlaylistMetadataResult?> showPlaylistMetadataDialog(
   );
 }
 
-class _PlaylistMetadataDialog extends StatefulWidget {
-  const _PlaylistMetadataDialog({
-    required this.title,
+class _PlaylistMetadataForm extends StatefulWidget {
+  const _PlaylistMetadataForm({
     required this.confirmLabel,
     required this.initialName,
     required this.initialDate,
     this.initialNotes,
   });
 
-  final String title;
   final String confirmLabel;
   final String initialName;
   final DateTime initialDate;
   final String? initialNotes;
 
   @override
-  State<_PlaylistMetadataDialog> createState() =>
-      _PlaylistMetadataDialogState();
+  State<_PlaylistMetadataForm> createState() => _PlaylistMetadataFormState();
 }
 
-class _PlaylistMetadataDialogState extends State<_PlaylistMetadataDialog> {
+class _PlaylistMetadataFormState extends State<_PlaylistMetadataForm> {
   late final TextEditingController _nameController;
   late final TextEditingController _notesController;
   late DateTime _selectedDate;
@@ -110,87 +118,126 @@ class _PlaylistMetadataDialogState extends State<_PlaylistMetadataDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _errorText = 'Ingresa un nombre para la playlist';
+      });
+      return;
+    }
+    final notes = _notesController.text.trim();
+    Navigator.of(context).pop(
+      PlaylistMetadataResult(
+        name: trimmed,
+        serviceDate: _selectedDate,
+        notes: notes.isEmpty ? null : notes,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('playlist-name-input'),
-              controller: _nameController,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: 'Nombre del servicio',
-                hintText: 'Ej. Servicio Dominical AM',
-                errorText: _errorText,
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const Key('playlist-date-button'),
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _selectedDate,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime(2035),
-                );
-                if (picked != null && mounted) {
-                  setState(() {
-                    _selectedDate = DateTime(
-                      picked.year,
-                      picked.month,
-                      picked.day,
-                      12,
-                    );
-                  });
-                }
-              },
-              icon: const Icon(Icons.calendar_today, size: 18),
-              label: Text('Fecha: ${formatServiceDate(_selectedDate)}'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('playlist-notes-input'),
-              controller: _notesController,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Notas (opcional)',
-                hintText: 'Ej. Cena del Señor / Equipo A',
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          key: const Key('playlist-confirm-button'),
-          onPressed: () {
-            final trimmed = _nameController.text.trim();
-            if (trimmed.isEmpty) {
-              setState(() {
-                _errorText = 'Ingresa un nombre para la playlist';
-              });
-              return;
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('playlist-name-input'),
+          controller: _nameController,
+          autofocus: true,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: 'Nombre del servicio',
+            hintText: 'Ej. Servicio Dominical AM',
+            errorText: _errorText,
+          ),
+          onChanged: (_) {
+            if (_errorText != null) {
+              setState(() => _errorText = null);
             }
-            final notes = _notesController.text.trim();
-            Navigator.of(context).pop(
-              PlaylistMetadataResult(
-                name: trimmed,
-                serviceDate: _selectedDate,
-                notes: notes.isEmpty ? null : notes,
-              ),
-            );
           },
-          child: Text(widget.confirmLabel),
+        ),
+        const SizedBox(height: MswSpacing.sm),
+        MswSurfaceCard(
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            key: const Key('playlist-date-button'),
+            onTap: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _selectedDate,
+                firstDate: DateTime(2020),
+                lastDate: DateTime(2035),
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  _selectedDate = DateTime(
+                    picked.year,
+                    picked.month,
+                    picked.day,
+                    12,
+                  );
+                });
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MswSpacing.md,
+                  vertical: MswSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 18,
+                      color: tokens.accentSoftForeground,
+                    ),
+                    const SizedBox(width: MswSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Fecha', style: theme.textTheme.bodySmall),
+                          Text(
+                            'Fecha: ${formatServiceDate(_selectedDate)}',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: tokens.subtleText),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: MswSpacing.sm),
+        TextField(
+          key: const Key('playlist-notes-input'),
+          controller: _notesController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Notas (opcional)',
+            hintText: 'Ej. Cena del Señor / Equipo A',
+          ),
+        ),
+        const SizedBox(height: MswSpacing.md),
+        MswSecondaryButton(
+          label: 'Cancelar',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        const SizedBox(height: MswSpacing.xs),
+        MswPrimaryButton(
+          key: const Key('playlist-confirm-button'),
+          label: widget.confirmLabel,
+          onPressed: _submit,
         ),
       ],
     );

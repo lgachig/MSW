@@ -372,4 +372,72 @@ void main() {
     expect(find.byKey(const Key('song-save-error')), findsOneWidget);
     expect(find.textContaining('No se pudo guardar'), findsOneWidget);
   });
+
+  test('detects bracketed and colon section headers without ## prefix', () {
+    const input = '[Verso 1]\nG\nLinea uno\n\nCoro:\nC\nLinea coro';
+    final sections = SongTextParser.parse(input);
+
+    expect(sections.map((section) => section.name), ['Verso 1', 'Coro']);
+  });
+
+  test(
+    'parseWithAutoSections infers Verso and Coro for unlabeled stanzas',
+    () {
+      const input =
+          'Primera estrofa linea uno\nPrimera estrofa linea dos\n\n'
+          'Alabamos tu nombre Dios\nPor siempre fiel\n\n'
+          'Segunda estrofa linea uno\nSegunda estrofa linea dos\n\n'
+          'Alabamos tu nombre Dios\nPor siempre fiel';
+
+      final sections = SongTextParser.parseWithAutoSections(input);
+
+      expect(
+        sections.map((section) => section.name).toList(),
+        ['Verso 1', 'Coro', 'Verso 2', 'Coro'],
+      );
+    },
+  );
+
+  testWidgets(
+    'auto-splits unlabeled stanzas when tapping Sugerir estructura',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            songRepositoryProvider.overrideWithValue(_FakeSongRepository()),
+          ],
+          child: const MaterialApp(home: SongEditorPage()),
+        ),
+      );
+      await tester.pump();
+
+      const rawLyrics =
+          'Primera estrofa linea uno\nPrimera estrofa linea dos\n\n'
+          'Alabamos tu nombre Dios\nPor siempre fiel\n\n'
+          'Segunda estrofa linea uno\nSegunda estrofa linea dos\n\n'
+          'Alabamos tu nombre Dios\nPor siempre fiel';
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(6), rawLyrics);
+      await tester.pump();
+
+      final autoSplitButton = find.byKey(
+        const Key('auto-split-sections-button'),
+      );
+      await tester.scrollUntilVisible(
+        autoSplitButton,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(autoSplitButton);
+      await tester.pumpAndSettle();
+
+      final lyricsController = tester
+          .widget<TextFormField>(find.byType(TextFormField).last)
+          .controller!;
+      expect(lyricsController.text, contains('## Verso 1'));
+      expect(lyricsController.text, contains('## Coro'));
+      expect(lyricsController.text, contains('## Verso 2'));
+    },
+  );
 }

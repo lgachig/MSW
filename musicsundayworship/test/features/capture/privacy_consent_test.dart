@@ -356,6 +356,15 @@ void main() {
         await tester.tap(find.byKey(const Key('consent-option-undecided')));
         await tester.pumpAndSettle();
         expect(await consentRepo.readStatus(), CloudAiConsentStatus.undecided);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('app-version-card')),
+          200,
+        );
+        expect(find.text('v1.1.0 (build 2)'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('app-version-card')));
+        await tester.pumpAndSettle();
+        expect(find.text('Notas de versión'), findsOneWidget);
       },
     );
   });

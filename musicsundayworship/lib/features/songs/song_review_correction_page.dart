@@ -7,6 +7,7 @@ import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_key_detector.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/offline_photo_queue.dart';
 import '../capture/remote_digitize_service.dart';
@@ -84,8 +85,9 @@ class _SongReviewCorrectionPageState
 
     _titleController = TextEditingController(text: title);
     _authorController = TextEditingController(text: widget.initialAuthor ?? '');
-    _sourceController =
-        TextEditingController(text: widget.initialSource ?? 'Foto digitalizada');
+    _sourceController = TextEditingController(
+      text: widget.initialSource ?? 'Foto digitalizada',
+    );
     _keyController = TextEditingController(text: key);
     _lyricsController = TextEditingController(text: song.chordOverLyricText);
 
@@ -122,24 +124,25 @@ class _SongReviewCorrectionPageState
   Future<void> _confirmAndSave() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMswBottomSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('confirm-save-dialog'),
-        title: const Text('¿Confirmar y guardar canción?'),
-        content: Text(
+      title: '¿Confirmar y guardar canción?',
+      subtitle:
           '¿Deseas guardar "${_titleController.text.trim()}" en tu biblioteca con las correcciones realizadas?',
-        ),
-        actions: [
-          TextButton(
+      builder: (sheetCtx) => Column(
+        key: const Key('confirm-save-dialog'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MswSecondaryButton(
             key: const Key('cancel-confirm-save'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
+            label: 'Cancelar',
+            onPressed: () => Navigator.of(sheetCtx).pop(false),
           ),
-          FilledButton(
+          const SizedBox(height: MswSpacing.sm),
+          MswPrimaryButton(
             key: const Key('confirm-save-button'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Guardar'),
+            label: 'Guardar',
+            onPressed: () => Navigator.of(sheetCtx).pop(true),
           ),
         ],
       ),
@@ -154,7 +157,9 @@ class _SongReviewCorrectionPageState
 
     try {
       final repository = ref.read(songRepositoryProvider);
-      final sections = SongTextParser.parse(_lyricsController.text);
+      final sections = SongTextParser.parseWithAutoSections(
+        _lyricsController.text,
+      );
 
       final document = SongDocument(
         id: widget.songId,
@@ -181,7 +186,8 @@ class _SongReviewCorrectionPageState
             .delete(widget.queueItemId!);
       }
 
-      final wasEdited = _titleController.text.trim() != _initialTitle ||
+      final wasEdited =
+          _titleController.text.trim() != _initialTitle ||
           _keyController.text.trim() != _initialKey ||
           _lyricsController.text != _initialLyrics;
       await ref.read(aiGuardServiceProvider).markDecision(
@@ -214,27 +220,25 @@ class _SongReviewCorrectionPageState
   }
 
   Future<void> _confirmDiscard() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMswBottomSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('confirm-discard-dialog'),
-        title: const Text('¿Descartar correcciones?'),
-        content: const Text(
+      title: '¿Descartar correcciones?',
+      subtitle:
           'Se descartarán los cambios y no se guardará nada en la biblioteca.',
-        ),
-        actions: [
-          TextButton(
+      builder: (sheetCtx) => Column(
+        key: const Key('confirm-discard-dialog'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MswSecondaryButton(
             key: const Key('cancel-discard-button'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Seguir editando'),
+            label: 'Seguir editando',
+            onPressed: () => Navigator.of(sheetCtx).pop(false),
           ),
-          FilledButton(
+          const SizedBox(height: MswSpacing.sm),
+          MswDestructiveButton(
             key: const Key('confirm-discard-button'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Descartar'),
+            label: 'Descartar',
+            onPressed: () => Navigator.of(sheetCtx).pop(true),
           ),
         ],
       ),
@@ -255,24 +259,17 @@ class _SongReviewCorrectionPageState
   Widget build(BuildContext context) {
     final mediaWidth = MediaQuery.of(context).size.width;
     final isWide = mediaWidth >= 720;
+    final tokens = AppTheme.tokensOf(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Revisión y corrección'),
-      ),
+      appBar: AppBar(title: const Text('Revisión y corrección')),
       body: SafeArea(
         child: isWide
             ? Row(
                 children: [
-                  Expanded(
-                    flex: 5,
-                    child: _buildPhotoPanel(),
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    flex: 6,
-                    child: _buildEditorPanel(),
-                  ),
+                  Expanded(flex: 5, child: _buildPhotoPanel()),
+                  VerticalDivider(width: 1, color: tokens.border),
+                  Expanded(flex: 6, child: _buildEditorPanel()),
                 ],
               )
             : _buildMobileLayout(),
@@ -282,6 +279,7 @@ class _SongReviewCorrectionPageState
   }
 
   Widget _buildMobileLayout() {
+    final tokens = AppTheme.tokensOf(context);
     Widget content;
     switch (_viewMode) {
       case ReviewViewMode.photoOnly:
@@ -292,15 +290,9 @@ class _SongReviewCorrectionPageState
         content = Expanded(
           child: Column(
             children: [
-              Expanded(
-                flex: 4,
-                child: _buildPhotoPanel(),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                flex: 6,
-                child: _buildEditorPanel(),
-              ),
+              Expanded(flex: 4, child: _buildPhotoPanel()),
+              Divider(height: 1, color: tokens.border),
+              Expanded(flex: 6, child: _buildEditorPanel()),
             ],
           ),
         );
@@ -309,7 +301,10 @@ class _SongReviewCorrectionPageState
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+            horizontal: MswSpacing.md,
+            vertical: MswSpacing.xs,
+          ),
           child: SizedBox(
             width: double.infinity,
             child: SegmentedButton<ReviewViewMode>(
@@ -341,7 +336,7 @@ class _SongReviewCorrectionPageState
             ),
           ),
         ),
-        const Divider(height: 1),
+        Divider(height: 1, color: tokens.border),
         content,
       ],
     );
@@ -349,31 +344,38 @@ class _SongReviewCorrectionPageState
 
   Widget _buildPhotoPanel() {
     final exists = _isLocalFile(widget.imagePath);
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
 
     return Container(
-      color: Colors.black.withValues(alpha: 0.05),
+      color: tokens.background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(
+              horizontal: MswSpacing.sm,
+              vertical: MswSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: tokens.surface,
+              border: Border(bottom: BorderSide(color: tokens.border)),
+            ),
             child: Row(
               children: [
-                const Icon(Icons.image_outlined, size: 18),
-                const SizedBox(width: 8),
-                const Expanded(
+                Icon(
+                  Icons.image_outlined,
+                  size: 18,
+                  color: tokens.accentSoftForeground,
+                ),
+                const SizedBox(width: MswSpacing.xs),
+                Expanded(
                   child: Text(
                     'Foto original (usa zoom para comparar)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
-                Chip(
-                  label: const Text('Foto fuente'),
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.primaryContainer,
-                ),
+                const MswMetaBadge(label: 'Foto fuente', monospace: false),
               ],
             ),
           ),
@@ -394,11 +396,15 @@ class _SongReviewCorrectionPageState
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.photo, size: 64, color: Colors.grey.shade400),
-                        const SizedBox(height: 8),
+                        Icon(
+                          Icons.photo,
+                          size: 56,
+                          color: tokens.subtleText,
+                        ),
+                        const SizedBox(height: MswSpacing.xs),
                         Text(
                           'Vista previa de foto: ${widget.imagePath}',
-                          style: TextStyle(color: Colors.grey.shade600),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -434,11 +440,22 @@ class _SongReviewCorrectionPageState
 
     final isMatching = verification.matchesCurrentKey;
     const primaryKeys = [
-      'C', 'D', 'E', 'F', 'G', 'A', 'B',
-      'Am', 'Em', 'Bm', 'Dm', 'F#m'
+      'C',
+      'D',
+      'E',
+      'F',
+      'G',
+      'A',
+      'B',
+      'Am',
+      'Em',
+      'Bm',
+      'Dm',
+      'F#m',
     ];
 
-    final brightness = Theme.of(context).brightness;
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
     final keyChipTones = AppTheme.chipTones(
       brightness,
       isMatching ? Colors.green : Colors.blue,
@@ -453,10 +470,10 @@ class _SongReviewCorrectionPageState
       children: [
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 4,
+          spacing: MswSpacing.xs,
+          runSpacing: MswSpacing.xxs,
           children: [
-            const Text('Tono *', style: TextStyle(fontWeight: FontWeight.w600)),
+            Text('Tono *', style: theme.textTheme.titleSmall),
             Chip(
               key: const Key('ai-badge-key'),
               avatar: Icon(
@@ -466,17 +483,14 @@ class _SongReviewCorrectionPageState
               ),
               label: Text(
                 isMatching ? 'Armonía verificada' : 'IA / Armonía',
-                style: TextStyle(
-                  color: keyChipTones.foreground,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: keyChipTones.foreground, fontSize: 12),
               ),
               visualDensity: VisualDensity.compact,
               backgroundColor: keyChipTones.background,
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: MswSpacing.xs),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -487,7 +501,6 @@ class _SongReviewCorrectionPageState
                 controller: _keyController,
                 decoration: const InputDecoration(
                   hintText: 'Ej. G, Am, C#',
-                  border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.music_note, size: 20),
                 ),
                 validator: (v) =>
@@ -495,32 +508,29 @@ class _SongReviewCorrectionPageState
               ),
             ),
             if (!isMatching) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: MswSpacing.xs),
               Expanded(
                 flex: 4,
-                child: FilledButton.tonalIcon(
+                child: MswSecondaryButton(
                   key: const Key('apply-detected-key-button'),
+                  icon: Icons.auto_fix_high,
+                  label: 'Usar ${verification.detectedKey}',
                   onPressed: () {
                     _keyController.text = verification.detectedKey;
                   },
-                  icon: const Icon(Icons.auto_fix_high, size: 18),
-                  label: Text('Usar ${verification.detectedKey}'),
                 ),
               ),
             ],
           ],
         ),
-        const SizedBox(height: 8),
-        Container(
+        const SizedBox(height: MswSpacing.xs),
+        MswSurfaceCard(
           key: Key(
             isMatching ? 'tonality-verified-badge' : 'tonality-warning-badge',
           ),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: tonalityBannerTones.background,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: tonalityBannerTones.border),
-          ),
+          backgroundColor: tonalityBannerTones.background,
+          borderColor: tonalityBannerTones.border,
+          padding: const EdgeInsets.all(MswSpacing.sm),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -529,7 +539,7 @@ class _SongReviewCorrectionPageState
                 color: tonalityBannerTones.foreground,
                 size: 20,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MswSpacing.xs),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,10 +548,9 @@ class _SongReviewCorrectionPageState
                       isMatching
                           ? 'Tonalidad armónica: ${_keyController.text.trim()}'
                           : 'Tonalidad sugerida: ${verification.detectedKey}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                      style: theme.textTheme.titleSmall?.copyWith(
                         color: tonalityBannerTones.foreground,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -558,23 +567,21 @@ class _SongReviewCorrectionPageState
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        const Text(
-          'Cambiar tonalidad rápidamente:',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MswSpacing.sm),
+        Text('Tonos rápidos', style: theme.textTheme.bodySmall),
+        const SizedBox(height: MswSpacing.xxs),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final k in primaryKeys) ...[
+              for (final k in primaryKeys)
                 Padding(
-                  padding: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.only(right: MswSpacing.xxs),
                   child: ChoiceChip(
                     key: Key('quick-key-chip-$k'),
                     label: Text(k),
-                    selected: _keyController.text.trim().toUpperCase() ==
+                    selected:
+                        _keyController.text.trim().toUpperCase() ==
                         k.toUpperCase(),
                     onSelected: (selected) {
                       if (selected) {
@@ -584,7 +591,6 @@ class _SongReviewCorrectionPageState
                     visualDensity: VisualDensity.compact,
                   ),
                 ),
-              ],
             ],
           ),
         ),
@@ -593,45 +599,39 @@ class _SongReviewCorrectionPageState
   }
 
   Widget _buildEditorPanel() {
-    final brightness = Theme.of(context).brightness;
-    final bannerTones = AppTheme.statusTones(brightness, Colors.blue);
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    final brightness = theme.brightness;
     final badgeTones = AppTheme.chipTones(brightness, Colors.blue);
 
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(MswSpacing.md),
         children: [
-          // Banner de sugerencia IA
-          Container(
+          MswSurfaceCard(
             key: const Key('ai-suggestion-banner'),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: bannerTones.background,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: bannerTones.border),
-            ),
+            backgroundColor: tokens.accentSoftBackground,
+            borderColor: tokens.action.withValues(alpha: 0.28),
+            padding: const EdgeInsets.all(MswSpacing.sm),
             child: Row(
               children: [
-                Icon(Icons.auto_awesome, color: bannerTones.foreground),
-                const SizedBox(width: 10),
+                Icon(Icons.auto_awesome, color: tokens.accentSoftForeground),
+                const SizedBox(width: MswSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Resultado sugerido por IA',
-                        style: TextStyle(
-                          color: bannerTones.foreground,
-                          fontWeight: FontWeight.bold,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: tokens.accentSoftForeground,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Text(
                         'Compara contra la foto, corrige cualquier letra o acorde y confirma para guardar.',
-                        style: TextStyle(
-                          color: bannerTones.foreground,
-                          fontSize: 12,
-                        ),
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ),
@@ -639,185 +639,175 @@ class _SongReviewCorrectionPageState
               ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Título con etiqueta IA
+          const SizedBox(height: MswSpacing.md),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+            spacing: MswSpacing.xs,
+            runSpacing: MswSpacing.xxs,
             children: [
-              const Text('Título *', style: TextStyle(fontWeight: FontWeight.w600)),
+              Text('Título *', style: theme.textTheme.titleSmall),
               Chip(
                 key: const Key('ai-badge-title'),
-                avatar: Icon(Icons.auto_awesome, size: 14, color: badgeTones.foreground),
-                label: Text('Sugerido por IA', style: TextStyle(color: badgeTones.foreground)),
+                avatar: Icon(
+                  Icons.auto_awesome,
+                  size: 14,
+                  color: badgeTones.foreground,
+                ),
+                label: Text(
+                  'Sugerido por IA',
+                  style: TextStyle(color: badgeTones.foreground),
+                ),
                 visualDensity: VisualDensity.compact,
                 backgroundColor: badgeTones.background,
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MswSpacing.xxs),
           TextFormField(
             key: const Key('review-title-field'),
             controller: _titleController,
             decoration: const InputDecoration(
               hintText: 'Ingresa el título de la canción',
-              border: OutlineInputBorder(),
             ),
             validator: (v) =>
                 v == null || v.trim().isEmpty ? 'Ingresa el título' : null,
           ),
-          const SizedBox(height: 16),
-
-          // Tono y Validación con análisis armónico
+          const SizedBox(height: MswSpacing.md),
           _buildTonalitySection(),
-          const SizedBox(height: 16),
-
-          // Autor
-          const Text('Autor', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
+          const SizedBox(height: MswSpacing.md),
+          Text('Autor', style: theme.textTheme.titleSmall),
+          const SizedBox(height: MswSpacing.xxs),
           TextFormField(
             key: const Key('review-author-field'),
             controller: _authorController,
-            decoration: const InputDecoration(
-              hintText: 'Ej. Marcos Witt',
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(hintText: 'Ej. Marcos Witt'),
           ),
-          const SizedBox(height: 16),
-
-          // Fuente
-          const Text('Fuente', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
+          const SizedBox(height: MswSpacing.md),
+          Text('Fuente', style: theme.textTheme.titleSmall),
+          const SizedBox(height: MswSpacing.xxs),
           TextFormField(
             key: const Key('review-source-field'),
             controller: _sourceController,
             decoration: const InputDecoration(
               hintText: 'Ej. Himnario, Álbum',
-              border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Resumen de acordes sugeridos por IA
-          Card(
-            elevation: 0,
-            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.music_note, size: 18),
-                      const SizedBox(width: 6),
-                      const Expanded(
-                        child: Text(
-                          'Acordes sugeridos por IA',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
+          const SizedBox(height: MswSpacing.md),
+          MswSurfaceCard(
+            padding: const EdgeInsets.all(MswSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.music_note,
+                      size: 18,
+                      color: tokens.accentSoftForeground,
+                    ),
+                    const SizedBox(width: MswSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Acordes sugeridos por IA',
+                        style: theme.textTheme.titleSmall,
                       ),
-                      Chip(
-                        key: const Key('ai-chords-badge'),
-                        label: Text(
-                          '${widget.digitizedSong.chordCount} acordes',
-                          style: TextStyle(color: badgeTones.foreground),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: badgeTones.background,
+                    ),
+                    Chip(
+                      key: const Key('ai-chords-badge'),
+                      label: Text(
+                        '${widget.digitizedSong.chordCount} acordes',
+                        style: TextStyle(color: badgeTones.foreground),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DigitizedSongChordReview(song: widget.digitizedSong),
-                ],
-              ),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: badgeTones.background,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                DigitizedSongChordReview(song: widget.digitizedSong),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Editor de Letra y acordes
+          const SizedBox(height: MswSpacing.md),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Letra y acordes (editable)',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall,
                 ),
               ),
               Chip(
                 key: const Key('ai-badge-lyrics'),
-                avatar: Icon(Icons.auto_awesome, size: 14, color: badgeTones.foreground),
-                label: Text('Texto IA', style: TextStyle(color: badgeTones.foreground)),
+                avatar: Icon(
+                  Icons.auto_awesome,
+                  size: 14,
+                  color: badgeTones.foreground,
+                ),
+                label: Text(
+                  'Texto IA',
+                  style: TextStyle(color: badgeTones.foreground),
+                ),
                 visualDensity: VisualDensity.compact,
                 backgroundColor: badgeTones.background,
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MswSpacing.xxs),
           TextFormField(
             key: const Key('review-lyrics-field'),
             controller: _lyricsController,
             minLines: 12,
             maxLines: 24,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              alignLabelWithHint: true,
-            ),
+            style: AppTheme.monoStyle(context, fontSize: 14),
+            decoration: const InputDecoration(alignLabelWithHint: true),
           ),
-
           if (_saveError != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _saveError!,
-              style: TextStyle(color: Colors.red.shade700),
-            ),
+            const SizedBox(height: MswSpacing.sm),
+            Text(_saveError!, style: TextStyle(color: tokens.destructive)),
           ],
-          const SizedBox(height: 24),
+          const SizedBox(height: MswSpacing.lg),
         ],
       ),
     );
   }
 
   Widget _buildBottomActions() {
-    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+      padding: const EdgeInsets.fromLTRB(
+        MswSpacing.md,
+        MswSpacing.xs,
+        MswSpacing.md,
+        MswSpacing.sm,
       ),
-      child: Row(
-        children: [
-          OutlinedButton.icon(
-            key: const Key('discard-button'),
-            onPressed: _saving ? null : _confirmDiscard,
-            icon: const Icon(Icons.close),
-            label: const Text('Descartar'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
+      decoration: BoxDecoration(
+        color: tokens.background,
+        border: Border(top: BorderSide(color: tokens.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: MswDestructiveButton(
+                key: const Key('discard-button'),
+                label: 'Descartar',
+                onPressed: _saving ? null : _confirmDiscard,
+              ),
             ),
-          ),
-          const Spacer(),
-          FilledButton.icon(
-            key: const Key('save-button'),
-            onPressed: _saving ? null : _confirmAndSave,
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.check),
-            label: Text(_saving ? 'Guardando...' : 'Aceptar y Guardar'),
-          ),
-        ],
+            const SizedBox(width: MswSpacing.xs),
+            Expanded(
+              flex: 2,
+              child: MswPrimaryButton(
+                key: const Key('save-button'),
+                icon: Icons.check,
+                label: _saving ? 'Guardando...' : 'Aceptar y Guardar',
+                onPressed: _saving ? null : _confirmAndSave,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

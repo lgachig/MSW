@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../playlists/playlist_dialogs.dart';
 import '../rehearsal/rehearsal_page.dart';
 
@@ -32,9 +34,7 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
   void initState() {
     super.initState();
     final initial = widget.initialMedley;
-    _nameController = TextEditingController(
-      text: initial?.name ?? '',
-    );
+    _nameController = TextEditingController(text: initial?.name ?? '');
     _tempo = (initial?.tempo ?? 120).clamp(40, 220);
     _timeSignature =
         TimeSignature.tryParse(initial?.timeSignature) ??
@@ -93,9 +93,10 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
         ? _segments.last.effectiveKey
         : null;
 
-    final config = await showModalBottomSheet<MedleySegment>(
+    final config = await showMswBottomSheet<MedleySegment>(
       context: context,
-      isScrollControlled: true,
+      title: 'Añadir al medley',
+      subtitle: 'Elige canción, tono y orden de secciones.',
       builder: (_) => _SegmentConfigSheet(
         songs: _allSongs,
         segmentId: 'seg_${++_idSeed}',
@@ -113,9 +114,10 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
     final song = _songsById[current.songId];
     if (song == null && _allSongs.isEmpty) return;
 
-    final updated = await showModalBottomSheet<MedleySegment>(
+    final updated = await showMswBottomSheet<MedleySegment>(
       context: context,
-      isScrollControlled: true,
+      title: 'Estructura y tono',
+      subtitle: current.songTitle,
       builder: (_) => _SegmentConfigSheet(
         songs: song != null ? [song] : _allSongs,
         segmentId: current.id,
@@ -136,9 +138,13 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
     final fromKey = current.effectiveKey;
     final toKey = nextSegment?.effectiveKey;
 
-    final bridge = await showDialog<MedleyBridge>(
+    final bridge = await showMswBottomSheet<MedleyBridge>(
       context: context,
-      builder: (_) => _BridgeConfigDialog(
+      title: 'Puente / Transición',
+      subtitle: fromKey != null && toKey != null
+          ? 'Transición sugerida $fromKey → $toKey'
+          : 'Define acordes y compases del enlace.',
+      builder: (_) => _BridgeConfigSheet(
         initialBridge:
             current.bridgeAfter ??
             MedleyBridge.suggestTransition(fromKey, toKey),
@@ -242,55 +248,74 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
   Widget build(BuildContext context) {
     final draft = _buildDraftPlan();
     final progression = draft.keyProgressionLabel;
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 0,
         title: Text(
-          widget.initialMedley == null ? 'Nuevo Medley' : 'Editar Medley',
+          widget.initialMedley == null ? 'Nuevo medley' : 'Editar medley',
+          style: theme.textTheme.titleLarge,
         ),
         actions: [
           IconButton(
             key: const Key('rehearse-medley-button'),
             tooltip: 'Ensayar medley',
-            icon: const Icon(Icons.play_circle_filled, color: Colors.green),
+            icon: Icon(
+              Icons.play_circle_filled,
+              color: tokens.accentSoftForeground,
+            ),
             onPressed: _rehearseMedley,
           ),
           IconButton(
             key: const Key('save-medley-button'),
             tooltip: 'Guardar medley',
-            icon: const Icon(Icons.save),
+            icon: const Icon(Icons.check),
             onPressed: _saving ? null : _save,
           ),
         ],
       ),
       body: _loadingSongs
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            key: const Key('medley-name-input'),
-                            controller: _nameController,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del medley',
-                              hintText: 'Ej. Medley Adoración Domingo',
-                            ),
+          : SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        MswSpacing.md,
+                        MswSpacing.xs,
+                        MswSpacing.md,
+                        MswSpacing.md,
+                      ),
+                      children: [
+                        TextField(
+                          key: const Key('medley-name-input'),
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre del medley',
+                            hintText: 'Ej. Medley Adoración Domingo',
                           ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                        ),
+                        const SizedBox(height: MswSpacing.sm),
+                        MswSurfaceCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: MswSpacing.md,
+                            vertical: MswSpacing.sm,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Text(
+                                'Tempo y compás',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: tokens.accentSoftForeground,
+                                ),
+                              ),
+                              const SizedBox(height: MswSpacing.xs),
                               Row(
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
                                     tooltip: '-5 BPM',
@@ -306,8 +331,11 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
                                   ),
                                   Text(
                                     '$_tempo BPM',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                                    style: AppTheme.monoStyle(
+                                      context,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: tokens.chord,
                                     ),
                                   ),
                                   IconButton(
@@ -322,260 +350,280 @@ class _MedleyEditorPageState extends ConsumerState<MedleyEditorPage> {
                                           )
                                         : null,
                                   ),
+                                  const Spacer(),
+                                  DropdownButton<TimeSignature>(
+                                    key: const Key('medley-time-signature'),
+                                    value: _timeSignature,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      for (final sig
+                                          in TimeSignature.commonSignatures)
+                                        DropdownMenuItem(
+                                          value: sig,
+                                          child: Text(sig.label),
+                                        ),
+                                    ],
+                                    onChanged: (value) {
+                                      if (value != null) {
+                                        setState(() => _timeSignature = value);
+                                      }
+                                    },
+                                  ),
                                 ],
                               ),
-                              DropdownButton<TimeSignature>(
-                                key: const Key('medley-time-signature'),
-                                value: _timeSignature,
-                                items: [
-                                  for (final sig
-                                      in TimeSignature.commonSignatures)
-                                    DropdownMenuItem(
-                                      value: sig,
-                                      child: Text(sig.label),
-                                    ),
-                                ],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() => _timeSignature = value);
-                                  }
-                                },
-                              ),
-                              if (progression.isNotEmpty)
-                                Chip(
+                              if (progression.isNotEmpty) ...[
+                                const SizedBox(height: MswSpacing.xs),
+                                MswMetaBadge(
                                   key: const Key('medley-key-progression'),
-                                  label: Text('Tonos: $progression'),
+                                  label: 'Tonos: $progression',
+                                  isChordOrPulse: true,
                                 ),
+                              ],
                             ],
                           ),
-                        ],
+                        ),
+                        const SizedBox(height: MswSpacing.md),
+                        if (_segments.isEmpty)
+                          MswSurfaceCard(
+                            padding: const EdgeInsets.all(MswSpacing.lg),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.link,
+                                  size: 36,
+                                  color: tokens.accentSoftForeground,
+                                ),
+                                const SizedBox(height: MswSpacing.xs),
+                                Text(
+                                  'Agrega canciones y secciones para unirlas con puentes y cambios de tono.',
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          for (var index = 0; index < _segments.length; index++)
+                            _buildSegmentBlock(
+                              context,
+                              theme,
+                              tokens,
+                              index,
+                            ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MswSpacing.md,
+                      MswSpacing.xs,
+                      MswSpacing.md,
+                      MswSpacing.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: MswSecondaryButton(
+                            key: const Key('add-medley-segment-button'),
+                            icon: Icons.add,
+                            label: 'Añadir canción',
+                            onPressed: _addSegment,
+                          ),
+                        ),
+                        const SizedBox(width: MswSpacing.xs),
+                        Expanded(
+                          child: MswPrimaryButton(
+                            icon: Icons.check,
+                            label: _saving ? 'Guardando…' : 'Guardar medley',
+                            onPressed: _saving ? null : _save,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildSegmentBlock(
+    BuildContext context,
+    ThemeData theme,
+    MswThemeTokens tokens,
+    int index,
+  ) {
+    final seg = _segments[index];
+    final shift = seg.semitoneShift;
+    final shiftLabel = shift == null
+        ? null
+        : Transposer.formatSemitoneDifference(shift);
+    final resolvedSteps = seg.resolvedSteps;
+    final sectionsSummary = resolvedSteps.isEmpty
+        ? 'Todas las secciones'
+        : resolvedSteps.map((s) => s.displayLabel).join(' → ');
+    final hasNext = index + 1 < _segments.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MswSurfaceCard(
+          key: Key('medley-segment-$index'),
+          padding: const EdgeInsets.all(MswSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 24,
+                    child: Text(
+                      (index + 1).toString().padLeft(2, '0'),
+                      style: AppTheme.monoStyle(
+                        context,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.accentSoftForeground,
                       ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: _segments.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'Agrega canciones y secciones para unirlas con puentes y cambios de tono.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                          itemCount: _segments.length,
-                          itemBuilder: (context, index) {
-                            final seg = _segments[index];
-                            final shift = seg.semitoneShift;
-                            final shiftLabel = shift == null
-                                ? null
-                                : Transposer.formatSemitoneDifference(shift);
-                            final resolvedSteps = seg.resolvedSteps;
-                            final sectionsSummary = resolvedSteps.isEmpty
-                                ? 'Todas las secciones'
-                                : resolvedSteps
-                                      .map((s) => s.displayLabel)
-                                      .join(' → ');
-                            final hasNext = index + 1 < _segments.length;
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Card(
-                                  key: Key('medley-segment-$index'),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 13,
-                                              child: Text('${index + 1}'),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Text(
-                                                seg.songTitle,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 15,
-                                                ),
-                                              ),
-                                            ),
-                                            IconButton(
-                                              key: Key(
-                                                'move-segment-up-$index',
-                                              ),
-                                              tooltip: 'Subir',
-                                              icon: const Icon(
-                                                Icons.arrow_upward,
-                                                size: 18,
-                                              ),
-                                              onPressed: index > 0
-                                                  ? () =>
-                                                        _moveSegment(index, -1)
-                                                  : null,
-                                            ),
-                                            IconButton(
-                                              key: Key(
-                                                'move-segment-down-$index',
-                                              ),
-                                              tooltip: 'Bajar',
-                                              icon: const Icon(
-                                                Icons.arrow_downward,
-                                                size: 18,
-                                              ),
-                                              onPressed: hasNext
-                                                  ? () => _moveSegment(index, 1)
-                                                  : null,
-                                            ),
-                                            IconButton(
-                                              key: Key('edit-segment-$index'),
-                                              tooltip:
-                                                  'Editar estructura y tono',
-                                              icon: const Icon(
-                                                Icons.tune,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  _editSegment(index),
-                                            ),
-                                            IconButton(
-                                              key: Key('repeat-segment-$index'),
-                                              tooltip:
-                                                  'Volver a agregar esta canción',
-                                              icon: const Icon(
-                                                Icons.repeat,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  _repeatSegment(index),
-                                            ),
-                                            IconButton(
-                                              key: Key('remove-segment-$index'),
-                                              tooltip: 'Quitar del medley',
-                                              icon: const Icon(
-                                                Icons.close,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  _removeSegment(index),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 4,
-                                          children: [
-                                            Chip(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              label: Text(
-                                                'Tono: ${seg.effectiveKey ?? '—'}'
-                                                '${shiftLabel != null ? ' ($shiftLabel)' : ''}',
-                                              ),
-                                            ),
-                                            Chip(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              label: Text(sectionsSummary),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (hasNext)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 4,
-                                    ),
-                                    child: seg.bridgeAfter == null
-                                        ? OutlinedButton.icon(
-                                            key: Key('add-bridge-$index'),
-                                            onPressed: () =>
-                                                _configureBridge(index),
-                                            icon: const Icon(
-                                              Icons.compare_arrows,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              'Agregar puente'
-                                              '${_segments[index + 1].effectiveKey != null ? ' hacia ${_segments[index + 1].effectiveKey}' : ''}',
-                                            ),
-                                          )
-                                        : Card(
-                                            key: Key('bridge-card-$index'),
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .secondaryContainer
-                                                .withValues(alpha: 0.55),
-                                            child: ListTile(
-                                              dense: true,
-                                              leading: const Icon(
-                                                Icons.swap_horiz,
-                                              ),
-                                              title: Text(
-                                                seg.bridgeAfter!.label,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              subtitle: Text(
-                                                '${seg.bridgeAfter!.chords.join('  ')} · ${seg.bridgeAfter!.bars} compases',
-                                              ),
-                                              trailing: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  IconButton(
-                                                    key: Key(
-                                                      'edit-bridge-$index',
-                                                    ),
-                                                    icon: const Icon(
-                                                      Icons.edit,
-                                                      size: 18,
-                                                    ),
-                                                    onPressed: () =>
-                                                        _configureBridge(index),
-                                                  ),
-                                                  IconButton(
-                                                    key: Key(
-                                                      'remove-bridge-$index',
-                                                    ),
-                                                    icon: const Icon(
-                                                      Icons.close,
-                                                      size: 18,
-                                                    ),
-                                                    onPressed: () =>
-                                                        _removeBridge(index),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                  ),
-                              ],
-                            );
-                          },
+                  const SizedBox(width: MswSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      seg.songTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('move-segment-up-$index'),
+                    tooltip: 'Subir',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                    onPressed: index > 0 ? () => _moveSegment(index, -1) : null,
+                  ),
+                  IconButton(
+                    key: Key('move-segment-down-$index'),
+                    tooltip: 'Bajar',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.arrow_downward, size: 18),
+                    onPressed: hasNext ? () => _moveSegment(index, 1) : null,
+                  ),
+                  IconButton(
+                    key: Key('edit-segment-$index'),
+                    tooltip: 'Editar estructura y tono',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.tune, size: 18),
+                    onPressed: () => _editSegment(index),
+                  ),
+                  IconButton(
+                    key: Key('repeat-segment-$index'),
+                    tooltip: 'Volver a agregar esta canción',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.repeat, size: 18),
+                    onPressed: () => _repeatSegment(index),
+                  ),
+                  IconButton(
+                    key: Key('remove-segment-$index'),
+                    tooltip: 'Quitar del medley',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close, size: 18, color: tokens.subtleText),
+                    onPressed: () => _removeSegment(index),
+                  ),
+                ],
+              ),
+              const SizedBox(height: MswSpacing.xs),
+              Wrap(
+                spacing: MswSpacing.xs,
+                runSpacing: MswSpacing.xxs,
+                children: [
+                  MswMetaBadge(
+                    label:
+                        'Tono: ${seg.effectiveKey ?? '—'}'
+                        '${shiftLabel != null ? ' ($shiftLabel)' : ''}',
+                    isChordOrPulse: true,
+                  ),
+                  MswMetaBadge(
+                    label: sectionsSummary,
+                    monospace: false,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (hasNext)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: MswSpacing.xs),
+            child: seg.bridgeAfter == null
+                ? MswActionTileCard(
+                    key: Key('add-bridge-$index'),
+                    title: 'Agregar puente'
+                        '${_segments[index + 1].effectiveKey != null ? ' hacia ${_segments[index + 1].effectiveKey}' : ''}',
+                    subtitle: 'Sugerir transición o definir acordes',
+                    onTap: () => _configureBridge(index),
+                  )
+                : MswSurfaceCard(
+                    key: Key('bridge-card-$index'),
+                    backgroundColor: tokens.accentSoftBackground,
+                    borderColor: tokens.action.withValues(alpha: 0.28),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MswSpacing.sm,
+                      vertical: MswSpacing.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.swap_horiz,
+                          size: 18,
+                          color: tokens.accentSoftForeground,
                         ),
-                ),
-              ],
-            ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('add-medley-segment-button'),
-        onPressed: _addSegment,
-        icon: const Icon(Icons.add),
-        label: const Text('Agregar canción'),
-      ),
+                        const SizedBox(width: MswSpacing.xs),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                seg.bridgeAfter!.label,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: tokens.accentSoftForeground,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '${seg.bridgeAfter!.chords.join('  ')} · ${seg.bridgeAfter!.bars} compases',
+                                style: AppTheme.monoStyle(
+                                  context,
+                                  fontSize: 12,
+                                  color: tokens.chord,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          key: Key('edit-bridge-$index'),
+                          tooltip: 'Editar puente',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          onPressed: () => _configureBridge(index),
+                        ),
+                        IconButton(
+                          key: Key('remove-bridge-$index'),
+                          tooltip: 'Quitar puente',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.close,
+                            size: 18,
+                            color: tokens.destructive,
+                          ),
+                          onPressed: () => _removeBridge(index),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        const SizedBox(height: MswSpacing.xs),
+      ],
     );
   }
 }
@@ -659,6 +707,8 @@ class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     final availableSectionNames = _selectedSong.sections
         .map((s) => s.name)
         .toList();
@@ -667,229 +717,217 @@ class _SegmentConfigSheetState extends State<_SegmentConfigSheet> {
       _targetKey ?? _selectedSong.originalKey,
     );
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.85,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        widget.initialSegment == null
-                            ? 'Agregar canción al medley'
-                            : 'Estructura y tono del segmento',
-                        style: Theme.of(context).textTheme.titleMedium,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.68,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!widget.lockSongSelection)
+                    DropdownButtonFormField<int>(
+                      key: const Key('segment-song-dropdown'),
+                      initialValue: _selectedSong.id,
+                      decoration: const InputDecoration(
+                        labelText: 'Canción',
                       ),
-                      const SizedBox(height: 12),
-                      if (!widget.lockSongSelection)
-                        DropdownButtonFormField<int>(
-                          key: const Key('segment-song-dropdown'),
-                          initialValue: _selectedSong.id,
-                          decoration: const InputDecoration(
-                            labelText: 'Canción',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: [
-                            for (final song in widget.songs)
-                              if (song.id != null)
-                                DropdownMenuItem(
-                                  value: song.id,
-                                  child: Text(
-                                    '${song.title} (${song.originalKey ?? '—'})',
-                                  ),
-                                ),
-                          ],
-                          onChanged: (songId) {
-                            if (songId == null) return;
-                            final song = widget.songs.firstWhere(
-                              (s) => s.id == songId,
-                            );
-                            setState(() {
-                              _selectedSong = song;
-                              _targetKey =
-                                  widget.suggestedTargetKey ?? song.originalKey;
-                              _initStepsForSong(song, null);
-                            });
-                          },
-                        ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Tonalidad en el medley'
-                        '${diff != null ? ' (${Transposer.formatSemitoneDifference(diff)})' : ''}:',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final keyOpt in playlistKeyOptions)
-                            ChoiceChip(
-                              key: Key('segment-key-$keyOpt'),
-                              label: Text(keyOpt),
-                              selected: _targetKey == keyOpt,
-                              onSelected: (_) =>
-                                  setState(() => _targetKey = keyOpt),
-                            ),
-                        ],
-                      ),
-                      if (availableSectionNames.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Agregar sección a la estructura:',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final secName in availableSectionNames)
-                              ActionChip(
-                                key: Key('add-segment-section-$secName'),
-                                avatar: const Icon(Icons.add, size: 16),
-                                label: Text(secName),
-                                onPressed: () => _addStep(secName),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Orden y repeticiones en el medley:',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        if (_steps.isEmpty)
-                          const Text(
-                            'Sin secciones seleccionadas (se usará toda la canción 1x).',
-                            style: TextStyle(fontSize: 12),
-                          )
-                        else
-                          for (var i = 0; i < _steps.length; i++)
-                            Card(
-                              key: Key('segment-step-$i'),
-                              margin: const EdgeInsets.only(bottom: 6),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${i + 1}. ${_steps[i].name}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      key: Key('step-dec-$i'),
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(Icons.remove, size: 16),
-                                      onPressed: _steps[i].repeatCount > 1
-                                          ? () => _changeStepRepeat(i, -1)
-                                          : null,
-                                    ),
-                                    Text(
-                                      '${_steps[i].repeatCount}x',
-                                      key: Key('step-repeat-$i'),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      key: Key('step-inc-$i'),
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(Icons.add, size: 16),
-                                      onPressed: () => _changeStepRepeat(i, 1),
-                                    ),
-                                    IconButton(
-                                      key: Key('step-up-$i'),
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(
-                                        Icons.arrow_upward,
-                                        size: 16,
-                                      ),
-                                      onPressed: i > 0
-                                          ? () => _moveStep(i, -1)
-                                          : null,
-                                    ),
-                                    IconButton(
-                                      key: Key('step-down-$i'),
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(
-                                        Icons.arrow_downward,
-                                        size: 16,
-                                      ),
-                                      onPressed: i + 1 < _steps.length
-                                          ? () => _moveStep(i, 1)
-                                          : null,
-                                    ),
-                                    IconButton(
-                                      key: Key('step-remove-$i'),
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(Icons.close, size: 16),
-                                      onPressed: () => _removeStep(i),
-                                    ),
-                                  ],
-                                ),
+                      items: [
+                        for (final song in widget.songs)
+                          if (song.id != null)
+                            DropdownMenuItem(
+                              value: song.id,
+                              child: Text(
+                                '${song.title} (${song.originalKey ?? '—'})',
                               ),
                             ),
                       ],
+                      onChanged: (songId) {
+                        if (songId == null) return;
+                        final song = widget.songs.firstWhere(
+                          (s) => s.id == songId,
+                        );
+                        setState(() {
+                          _selectedSong = song;
+                          _targetKey =
+                              widget.suggestedTargetKey ?? song.originalKey;
+                          _initStepsForSong(song, null);
+                        });
+                      },
+                    ),
+                  const SizedBox(height: MswSpacing.sm),
+                  Text(
+                    'Tonalidad en el medley'
+                    '${diff != null ? ' (${Transposer.formatSemitoneDifference(diff)})' : ''}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: tokens.accentSoftForeground,
+                    ),
+                  ),
+                  const SizedBox(height: MswSpacing.xs),
+                  Wrap(
+                    spacing: MswSpacing.xxs,
+                    runSpacing: MswSpacing.xxs,
+                    children: [
+                      for (final keyOpt in playlistKeyOptions)
+                        ChoiceChip(
+                          key: Key('segment-key-$keyOpt'),
+                          label: Text(keyOpt),
+                          selected: _targetKey == keyOpt,
+                          onSelected: (_) =>
+                              setState(() => _targetKey = keyOpt),
+                        ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                key: const Key('confirm-segment-button'),
-                onPressed: _selectedSong.id == null
-                    ? null
-                    : () {
-                        final names = _steps.map((s) => s.name).toList();
-                        Navigator.of(context).pop(
-                          MedleySegment(
-                            id: widget.segmentId,
-                            songId: _selectedSong.id!,
-                            songTitle: _selectedSong.title,
-                            originalKey: _selectedSong.originalKey,
-                            targetKey: _targetKey,
-                            selectedSectionNames: names,
-                            sectionSteps: List<MedleySectionStep>.unmodifiable(
-                              _steps,
+                  if (availableSectionNames.isNotEmpty) ...[
+                    const SizedBox(height: MswSpacing.md),
+                    Text(
+                      'Agregar sección a la estructura',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tokens.accentSoftForeground,
+                      ),
+                    ),
+                    const SizedBox(height: MswSpacing.xs),
+                    Wrap(
+                      spacing: MswSpacing.xxs,
+                      runSpacing: MswSpacing.xxs,
+                      children: [
+                        for (final secName in availableSectionNames)
+                          ActionChip(
+                            key: Key('add-segment-section-$secName'),
+                            avatar: const Icon(Icons.add, size: 16),
+                            label: Text(secName),
+                            onPressed: () => _addStep(secName),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: MswSpacing.sm),
+                    Text(
+                      'Orden y repeticiones en el medley',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tokens.accentSoftForeground,
+                      ),
+                    ),
+                    const SizedBox(height: MswSpacing.xs),
+                    if (_steps.isEmpty)
+                      Text(
+                        'Sin secciones seleccionadas (se usará toda la canción 1x).',
+                        style: theme.textTheme.bodySmall,
+                      )
+                    else
+                      for (var i = 0; i < _steps.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: MswSpacing.xs),
+                          child: MswSurfaceCard(
+                            key: Key('segment-step-$i'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: MswSpacing.sm,
+                              vertical: MswSpacing.xxs,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${i + 1}. ${_steps[i].name}',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: Key('step-dec-$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.remove, size: 16),
+                                  onPressed: _steps[i].repeatCount > 1
+                                      ? () => _changeStepRepeat(i, -1)
+                                      : null,
+                                ),
+                                Text(
+                                  '${_steps[i].repeatCount}x',
+                                  key: Key('step-repeat-$i'),
+                                  style: AppTheme.monoStyle(
+                                    context,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: Key('step-inc-$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.add, size: 16),
+                                  onPressed: () => _changeStepRepeat(i, 1),
+                                ),
+                                IconButton(
+                                  key: Key('step-up-$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.arrow_upward,
+                                    size: 16,
+                                  ),
+                                  onPressed: i > 0
+                                      ? () => _moveStep(i, -1)
+                                      : null,
+                                ),
+                                IconButton(
+                                  key: Key('step-down-$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.arrow_downward,
+                                    size: 16,
+                                  ),
+                                  onPressed: i + 1 < _steps.length
+                                      ? () => _moveStep(i, 1)
+                                      : null,
+                                ),
+                                IconButton(
+                                  key: Key('step-remove-$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.close, size: 16),
+                                  onPressed: () => _removeStep(i),
+                                ),
+                              ],
                             ),
                           ),
-                        );
-                      },
-                child: const Text('Confirmar segmento'),
+                        ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: MswSpacing.sm),
+          MswPrimaryButton(
+            key: const Key('confirm-segment-button'),
+            label: 'Confirmar segmento',
+            onPressed: _selectedSong.id == null
+                ? null
+                : () {
+                    final names = _steps.map((s) => s.name).toList();
+                    Navigator.of(context).pop(
+                      MedleySegment(
+                        id: widget.segmentId,
+                        songId: _selectedSong.id!,
+                        songTitle: _selectedSong.title,
+                        originalKey: _selectedSong.originalKey,
+                        targetKey: _targetKey,
+                        selectedSectionNames: names,
+                        sectionSteps: List<MedleySectionStep>.unmodifiable(
+                          _steps,
+                        ),
+                      ),
+                    );
+                  },
+          ),
+        ],
       ),
     );
   }
 }
 
-class _BridgeConfigDialog extends StatefulWidget {
-  const _BridgeConfigDialog({
+class _BridgeConfigSheet extends StatefulWidget {
+  const _BridgeConfigSheet({
     required this.initialBridge,
     this.fromKey,
     this.toKey,
@@ -900,10 +938,10 @@ class _BridgeConfigDialog extends StatefulWidget {
   final String? toKey;
 
   @override
-  State<_BridgeConfigDialog> createState() => _BridgeConfigDialogState();
+  State<_BridgeConfigSheet> createState() => _BridgeConfigSheetState();
 }
 
-class _BridgeConfigDialogState extends State<_BridgeConfigDialog> {
+class _BridgeConfigSheetState extends State<_BridgeConfigSheet> {
   late final TextEditingController _labelController;
   late final TextEditingController _chordsController;
   late final TextEditingController _notesController;
@@ -945,74 +983,79 @@ class _BridgeConfigDialogState extends State<_BridgeConfigDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Puente / Transición'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('bridge-label-input'),
-              controller: _labelController,
-              decoration: const InputDecoration(labelText: 'Nombre del puente'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('bridge-chords-input'),
-              controller: _chordsController,
-              decoration: const InputDecoration(
-                labelText: 'Acordes (separados por espacio)',
-                hintText: 'Ej. G/B A7sus4 A7',
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const Key('suggest-bridge-chords-button'),
-              onPressed: _applySuggestion,
-              icon: const Icon(Icons.auto_fix_high, size: 16),
-              label: Text(
-                widget.fromKey != null && widget.toKey != null
-                    ? 'Sugerir modulación ${widget.fromKey} → ${widget.toKey}'
-                    : 'Sugerir puente',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Text('Compases:'),
-                const Spacer(),
-                DropdownButton<int>(
-                  key: const Key('bridge-bars-dropdown'),
-                  value: [2, 4, 8].contains(_bars) ? _bars : 4,
-                  items: const [
-                    DropdownMenuItem(value: 2, child: Text('2 compases')),
-                    DropdownMenuItem(value: 4, child: Text('4 compases')),
-                    DropdownMenuItem(value: 8, child: Text('8 compases')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _bars = val);
-                  },
-                ),
-              ],
-            ),
-            TextField(
-              key: const Key('bridge-notes-input'),
-              controller: _notesController,
-              decoration: const InputDecoration(
-                labelText: 'Indicaciones (opcional)',
-              ),
-            ),
-          ],
+    final theme = Theme.of(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('bridge-label-input'),
+          controller: _labelController,
+          decoration: const InputDecoration(labelText: 'Nombre del puente'),
         ),
-      ),
-      actions: [
-        TextButton(
+        const SizedBox(height: MswSpacing.sm),
+        TextField(
+          key: const Key('bridge-chords-input'),
+          controller: _chordsController,
+          style: AppTheme.monoStyle(context, fontSize: 14),
+          decoration: const InputDecoration(
+            labelText: 'Acordes (separados por espacio)',
+            hintText: 'Ej. G/B A7sus4 A7',
+          ),
+        ),
+        const SizedBox(height: MswSpacing.xs),
+        MswSecondaryButton(
+          key: const Key('suggest-bridge-chords-button'),
+          icon: Icons.auto_fix_high,
+          label: widget.fromKey != null && widget.toKey != null
+              ? 'Sugerir modulación ${widget.fromKey} → ${widget.toKey}'
+              : 'Sugerir puente',
+          onPressed: _applySuggestion,
+        ),
+        const SizedBox(height: MswSpacing.sm),
+        MswSurfaceCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: MswSpacing.md,
+            vertical: MswSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Text('Compases', style: theme.textTheme.bodyMedium),
+              const Spacer(),
+              DropdownButton<int>(
+                key: const Key('bridge-bars-dropdown'),
+                value: [2, 4, 8].contains(_bars) ? _bars : 4,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 2, child: Text('2 compases')),
+                  DropdownMenuItem(value: 4, child: Text('4 compases')),
+                  DropdownMenuItem(value: 8, child: Text('8 compases')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _bars = val);
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: MswSpacing.sm),
+        TextField(
+          key: const Key('bridge-notes-input'),
+          controller: _notesController,
+          decoration: const InputDecoration(
+            labelText: 'Indicaciones (opcional)',
+          ),
+        ),
+        const SizedBox(height: MswSpacing.md),
+        MswSecondaryButton(
+          label: 'Cancelar',
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
         ),
-        FilledButton(
+        const SizedBox(height: MswSpacing.xs),
+        MswPrimaryButton(
           key: const Key('confirm-bridge-button'),
+          label: 'Guardar puente',
           onPressed: () {
             final chords = _chordsController.text
                 .trim()
@@ -1031,7 +1074,6 @@ class _BridgeConfigDialogState extends State<_BridgeConfigDialog> {
               ),
             );
           },
-          child: const Text('Guardar puente'),
         ),
       ],
     );

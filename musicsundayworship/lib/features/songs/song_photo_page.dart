@@ -6,15 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../music_engine/music_key_detector.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/ocr_models.dart';
 import '../capture/offline_photo_queue.dart';
+import '../capture/offline_queue_page.dart';
 import '../capture/privacy_consent_dialog.dart';
 import '../capture/privacy_settings_page.dart';
 import '../capture/remote_digitize_service.dart';
-import '../../music_engine/music_key_detector.dart';
-import '../../theme/app_theme.dart';
 import 'song_editor_page.dart';
 import 'song_review_correction_page.dart';
 
@@ -64,239 +66,287 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Digitalizar desde foto'),
-      actions: [
-        IconButton(
-          key: const Key('song-photo-privacy-button'),
-          tooltip: 'Privacidad e IA',
-          icon: const Icon(Icons.privacy_tip_outlined),
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const PrivacySettingsPage(),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    final errorTones = AppTheme.statusTones(theme.brightness, Colors.red);
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Cerrar',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        titleSpacing: 0,
+        title: const Text('Escanear canción'),
+        actions: [
+          IconButton(
+            key: const Key('song-photo-privacy-button'),
+            tooltip: 'Privacidad e IA',
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacySettingsPage(),
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(widget.songTitle, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(14),
-            child: Text(
-              'Toma una foto o elígela de la galería y recorta la sección con letra y acordes. '
-              'El OCR en el dispositivo funciona sin conexión. El análisis con IA requiere internet '
-              'y envía la foto recortada al servidor y al proveedor de IA configurado.',
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (_croppedPath != null) ...[
-          if (_fileExists(_croppedPath!))
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.file(
-                File(_croppedPath!),
-                key: const Key('song-photo-preview'),
-                fit: BoxFit.contain,
-                height: 260,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          const SizedBox(height: 12),
-          if (!_ocrProcessing && _ocrDocument == null)
-            FilledButton.icon(
-              key: const Key('digitize-ocr'),
-              onPressed: _loading || _aiProcessing ? null : _processOcr,
-              icon: const Icon(Icons.document_scanner),
-              label: const Text('Digitalizar con OCR (en el dispositivo)'),
-            ),
-          if (!_aiProcessing)
-            OutlinedButton.icon(
-              key: const Key('digitize-ai'),
-              onPressed: _loading || _ocrProcessing ? null : _digitizeWithAi,
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Analizar foto con IA (requiere internet)'),
-            ),
-          if (!_aiProcessing && !_ocrProcessing)
-            OutlinedButton.icon(
-              key: const Key('enqueue-offline'),
-              onPressed: _loading
-                  ? null
-                  : () => _enqueueOffline(
-                        _croppedPath!,
-                        customMessage:
-                            'Foto guardada en la cola sin conexión. Se procesará al reconectar.',
-                      ),
-              icon: const Icon(Icons.cloud_upload_outlined),
-              label: const Text('Guardar en cola para cuando haya internet'),
-            ),
-          if (_ocrProcessing)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(
-                child: Column(
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('Extrayendo texto y acordes sin internet...'),
-                  ],
-                ),
-              ),
-            ),
-          if (_aiProcessing)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(
-                child: Column(
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('Analizando la foto con IA...'),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: 12),
         ],
-        if (_ocrDocument != null) ...[
-          Builder(
-            builder: (context) {
-              final theme = Theme.of(context);
-              final ocrTones = AppTheme.statusTones(
-                theme.brightness,
-                Colors.green,
-              );
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: ocrTones.background,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: ocrTones.border),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            MswSpacing.md,
+            MswSpacing.xs,
+            MswSpacing.md,
+            MswSpacing.lg,
+          ),
+          children: [
+            Text(
+              widget.songTitle,
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Digitalizar desde foto',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: tokens.subtleText,
+              ),
+            ),
+            const SizedBox(height: MswSpacing.sm),
+            MswSurfaceCard(
+              child: Text(
+                'Toma una foto o elígela de la galería y recorta la sección con letra y acordes. '
+                'El OCR en el dispositivo funciona sin conexión. El análisis con IA requiere internet '
+                'y envía la foto recortada al servidor y al proveedor de IA configurado.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            const SizedBox(height: MswSpacing.md),
+            if (_croppedPath != null) ...[
+              if (_fileExists(_croppedPath!)) ...[
+                MswSurfaceCard(
+                  padding: const EdgeInsets.all(MswSpacing.xs),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(MswRadius.sm),
+                    child: Image.file(
+                      File(_croppedPath!),
+                      key: const Key('song-photo-preview'),
+                      fit: BoxFit.contain,
+                      height: 260,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                const SizedBox(height: MswSpacing.sm),
+              ],
+              if (!_ocrProcessing && _ocrDocument == null) ...[
+                MswPrimaryButton(
+                  key: const Key('digitize-ocr'),
+                  icon: Icons.document_scanner_outlined,
+                  label: 'Digitalizar con OCR (en el dispositivo)',
+                  onPressed: _loading || _aiProcessing ? null : _processOcr,
+                ),
+                const SizedBox(height: MswSpacing.xs),
+              ],
+              if (!_aiProcessing) ...[
+                MswSecondaryButton(
+                  key: const Key('digitize-ai'),
+                  icon: Icons.auto_awesome,
+                  label: 'Analizar foto con IA (requiere internet)',
+                  onPressed: _loading || _ocrProcessing ? null : _digitizeWithAi,
+                ),
+                const SizedBox(height: MswSpacing.xs),
+              ],
+              if (!_aiProcessing && !_ocrProcessing)
+                MswSecondaryButton(
+                  key: const Key('enqueue-offline'),
+                  icon: Icons.cloud_upload_outlined,
+                  label: 'Guardar en cola para cuando haya internet',
+                  onPressed: _loading
+                      ? null
+                      : () => _enqueueOffline(
+                          _croppedPath!,
+                          customMessage:
+                              'Foto guardada en la cola sin conexión. Se procesará al reconectar.',
+                        ),
+                ),
+              if (_ocrProcessing)
+                const Padding(
+                  padding: EdgeInsets.all(MswSpacing.md),
+                  child: Center(
+                    child: Column(
                       children: [
-                        Icon(Icons.check_circle, color: ocrTones.foreground),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'OCR completado (${_ocrDocument!.lines.length} líneas detectadas)',
-                            style: TextStyle(
-                              color: ocrTones.foreground,
-                              fontWeight: FontWeight.bold,
+                        CircularProgressIndicator(),
+                        SizedBox(height: MswSpacing.sm),
+                        Text('Extrayendo texto y acordes sin internet...'),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_aiProcessing)
+                const Padding(
+                  padding: EdgeInsets.all(MswSpacing.md),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: MswSpacing.sm),
+                        Text('Analizando la foto con IA...'),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: MswSpacing.md),
+            ],
+            if (_ocrDocument != null) ...[
+              Builder(
+                builder: (context) {
+                  final ocrTones = AppTheme.statusTones(
+                    theme.brightness,
+                    Colors.green,
+                  );
+                  return MswSurfaceCard(
+                    backgroundColor: ocrTones.background,
+                    borderColor: ocrTones.border,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.check_circle, color: ocrTones.foreground),
+                            const SizedBox(width: MswSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                'OCR completado (${_ocrDocument!.lines.length} líneas detectadas)',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: ocrTones.foreground,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: MswSpacing.xs),
+                        Text(
+                          'Líneas con acordes: ${_ocrDocument!.processedLines.where((l) => l.isChordLine).length}',
+                          style: TextStyle(color: ocrTones.foreground),
+                        ),
+                        const SizedBox(height: MswSpacing.sm),
+                        MswSurfaceCard(
+                          padding: const EdgeInsets.all(MswSpacing.sm),
+                          child: Text(
+                            _ocrDocument!.toChordOverLyricText(),
+                            style: AppTheme.monoStyle(context, fontSize: 13),
                           ),
+                        ),
+                        const SizedBox(height: MswSpacing.sm),
+                        MswPrimaryButton(
+                          key: const Key('open-in-editor'),
+                          icon: Icons.edit_note,
+                          label: 'Abrir en el editor de canción',
+                          onPressed: _openInEditor,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                  );
+                },
+              ),
+              const SizedBox(height: MswSpacing.md),
+            ],
+            if (_digitizedSong != null) ...[
+              MswSurfaceCard(
+                key: const Key('ai-result'),
+                backgroundColor: tokens.accentSoftBackground,
+                borderColor: tokens.action.withValues(alpha: 0.28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      'Líneas con acordes: ${_ocrDocument!.processedLines.where((l) => l.isChordLine).length}',
-                      style: TextStyle(color: ocrTones.foreground),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: theme.colorScheme.outlineVariant,
-                        ),
-                      ),
-                      child: Text(
-                        _ocrDocument!.toChordOverLyricText(),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 13,
-                        ),
+                      'Resultado de IA${_digitizedSong!.title == null ? '' : ': ${_digitizedSong!.title}'}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.accentSoftForeground,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      key: const Key('open-in-editor'),
-                      onPressed: _openInEditor,
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('Abrir en el editor de canción'),
+                    if (_digitizedSong!.key != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Tono detectado: ${_digitizedSong!.key}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                    const SizedBox(height: MswSpacing.xs),
+                    DigitizedSongChordReview(song: _digitizedSong!),
+                    const SizedBox(height: MswSpacing.sm),
+                    SelectableText(
+                      _digitizedSong!.chordOverLyricText,
+                      style: AppTheme.monoStyle(context, fontSize: 13),
+                    ),
+                    const SizedBox(height: MswSpacing.sm),
+                    MswPrimaryButton(
+                      key: const Key('open-ai-result-in-editor'),
+                      icon: Icons.edit_note,
+                      label: 'Revisar y editar resultado',
+                      onPressed: _openAiResultInEditor,
                     ),
                   ],
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_digitizedSong != null) ...[
-          Card(
-            key: const Key('ai-result'),
-            color: AppTheme.statusTones(
-              Theme.of(context).brightness,
-              Colors.blue,
-            ).background,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Resultado de IA${_digitizedSong!.title == null ? '' : ': ${_digitizedSong!.title}'}',
-                    style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: MswSpacing.md),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: MswSecondaryButton(
+                    key: const Key('take-photo'),
+                    icon: Icons.camera_alt_outlined,
+                    label: 'Tomar foto',
+                    onPressed: _loading || _ocrProcessing || _aiProcessing
+                        ? null
+                        : () => _select(ImageSource.camera),
                   ),
-                  if (_digitizedSong!.key != null)
-                    Text('Tono detectado: ${_digitizedSong!.key}'),
-                  const SizedBox(height: 8),
-                  DigitizedSongChordReview(song: _digitizedSong!),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    _digitizedSong!.chordOverLyricText,
-                    style: const TextStyle(fontFamily: 'monospace'),
+                ),
+                const SizedBox(width: MswSpacing.xs),
+                Expanded(
+                  child: MswSecondaryButton(
+                    key: const Key('pick-from-gallery'),
+                    icon: Icons.photo_library_outlined,
+                    label: 'Elegir de galería',
+                    onPressed: _loading || _ocrProcessing || _aiProcessing
+                        ? null
+                        : () => _select(ImageSource.gallery),
                   ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    key: const Key('open-ai-result-in-editor'),
-                    onPressed: _openAiResultInEditor,
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Revisar y editar resultado'),
-                  ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: MswSpacing.sm),
+            MswActionTileCard(
+              key: const Key('view-offline-queue-button'),
+              title: 'Ver cola offline',
+              subtitle: 'Consulta o sincroniza fotos guardadas sin internet.',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const OfflineQueuePage(),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        FilledButton.icon(
-          key: const Key('pick-from-gallery'),
-          onPressed: _loading || _ocrProcessing || _aiProcessing
-              ? null
-              : () => _select(ImageSource.gallery),
-          icon: const Icon(Icons.photo_library),
-          label: const Text('Elegir de galería'),
+            if (_error != null) ...[
+              const SizedBox(height: MswSpacing.sm),
+              MswSurfaceCard(
+                backgroundColor: errorTones.background,
+                borderColor: errorTones.border,
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: errorTones.foreground),
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          key: const Key('take-photo'),
-          onPressed: _loading || _ocrProcessing || _aiProcessing
-              ? null
-              : () => _select(ImageSource.camera),
-          icon: const Icon(Icons.camera_alt),
-          label: const Text('Tomar foto'),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(_error!, style: TextStyle(color: Colors.red.shade700)),
-          ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Future<void> _select(ImageSource source) async {
     setState(() {
@@ -384,8 +434,8 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
         filePath: path,
         songTitle:
             widget.songTitle.isEmpty || widget.songTitle == 'Nueva canción'
-                ? null
-                : widget.songTitle,
+            ? null
+            : widget.songTitle,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -437,8 +487,7 @@ class _SongPhotoPageState extends ConsumerState<SongPhotoPage> {
             'Foto: ${fileName.isEmpty ? 'captura' : fileName} · Canción: ${widget.songTitle}',
         action: () async {
           final song = await service.digitize(path);
-          if (song.sections.isEmpty ||
-              song.chordOverLyricText.trim().isEmpty) {
+          if (song.sections.isEmpty || song.chordOverLyricText.trim().isEmpty) {
             throw const DigitizeException(
               'La IA no detectó letra o acordes en la foto.',
             );
@@ -577,7 +626,7 @@ class DigitizedSongChordReview extends StatelessWidget {
           '(${song.validChordPercentage.toStringAsFixed(0)}%)',
           key: const Key('chord-validity-summary'),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MswSpacing.xxs),
         Wrap(
           key: const Key('chord-review-list'),
           spacing: 4,

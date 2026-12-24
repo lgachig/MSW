@@ -139,7 +139,7 @@ void main() {
         expect(await themeRepo.readThemeMode(), ThemeMode.dark);
         final darkContext = tester.element(find.byType(PrivacySettingsPage));
         expect(Theme.of(darkContext).brightness, Brightness.dark);
-        expect(Theme.of(darkContext).colorScheme.surface, const Color(0xFF101218));
+        expect(Theme.of(darkContext).colorScheme.surface, const Color(0xFF0D0F12));
         expect(tester.takeException(), isNull);
 
         // Switch to Light Mode

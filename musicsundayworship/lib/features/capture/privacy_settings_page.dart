@@ -4,7 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/privacy_consent_repository.dart';
 import '../../data/theme_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import 'ai_activity_page.dart';
+import 'offline_photo_queue.dart';
+import 'offline_queue_page.dart';
+
+/// Versión pública y build sincronizados con `pubspec.yaml`.
+class AppVersionInfo {
+  const AppVersionInfo._();
+
+  static const String version = '1.1.0';
+  static const String buildNumber = '2';
+  static const String fullVersion = '$version+$buildNumber';
+  static const String displayLabel = 'v$version (build $buildNumber)';
+}
 
 class PrivacySettingsPage extends ConsumerWidget {
   const PrivacySettingsPage({super.key});
@@ -12,9 +25,12 @@ class PrivacySettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     final brightness = theme.brightness;
     final statusAsync = ref.watch(cloudAiConsentProvider);
     final themeMode = ref.watch(appThemeModeProvider).value ?? ThemeMode.system;
+    final queueItems =
+        ref.watch(photoQueueStreamProvider).value ?? const <PhotoQueueItem>[];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Apariencia y privacidad')),
@@ -51,13 +67,33 @@ class PrivacySettingsPage extends ConsumerWidget {
             );
           }
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                key: const Key('appearance-theme-card'),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
+          return SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                MswSpacing.md,
+                MswSpacing.xs,
+                MswSpacing.md,
+                MswSpacing.lg,
+              ),
+              children: [
+                Text(
+                  'Personaliza MSW y controla tus datos.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: tokens.subtleText,
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.md),
+                Text(
+                  'APARIENCIA',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                MswSurfaceCard(
+                  key: const Key('appearance-theme-card'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -67,25 +103,23 @@ class PrivacySettingsPage extends ConsumerWidget {
                             brightness == Brightness.dark
                                 ? Icons.dark_mode
                                 : Icons.brightness_6_outlined,
-                            color: theme.colorScheme.primary,
+                            color: tokens.accentSoftForeground,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: MswSpacing.xs),
                           Expanded(
                             child: Text(
                               'Apariencia y modo oscuro (poca luz)',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: theme.textTheme.titleSmall,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: MswSpacing.xxs),
                       Text(
                         'Activa el tema oscuro para escenarios o iglesias con poca luz. También se adapta automáticamente al tamaño de texto del sistema.',
                         style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: MswSpacing.sm),
                       Semantics(
                         label: 'Selector de tema de apariencia',
                         child: SizedBox(
@@ -118,19 +152,25 @@ class PrivacySettingsPage extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Card(
-                key: const Key('ai-privacy-status-card'),
-                color: statusPalette.background,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
+                const SizedBox(height: MswSpacing.md),
+                Text(
+                  'PROCESAMIENTO',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                MswSurfaceCard(
+                  key: const Key('ai-privacy-status-card'),
+                  backgroundColor: statusPalette.background,
+                  borderColor: statusPalette.border,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
+                        spacing: MswSpacing.xs,
+                        runSpacing: MswSpacing.xxs,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Icon(
@@ -144,8 +184,8 @@ class PrivacySettingsPage extends ConsumerWidget {
                           Text(
                             'Estado actual de envío de fotos',
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
                               color: statusPalette.foreground,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           Chip(
@@ -160,7 +200,7 @@ class PrivacySettingsPage extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: MswSpacing.xs),
                       Text(
                         current.description,
                         style: TextStyle(color: statusPalette.foreground),
@@ -168,81 +208,138 @@ class PrivacySettingsPage extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Elige cómo procesar las fotos de canciones y medleys:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-              const SizedBox(height: 8),
-              _ConsentOptionTile(
-                tileKey: const Key('consent-option-device-only'),
-                title: 'Solo en el dispositivo (OCR local)',
-                subtitle:
-                    'Nunca envía fotos al servidor ni a la IA en la nube. Toda la captura y detección ocurre localmente.',
-                icon: Icons.phonelink_lock,
-                selected: current == CloudAiConsentStatus.deviceOnly,
-                onTap: () => selectStatus(CloudAiConsentStatus.deviceOnly),
-              ),
-              const SizedBox(height: 8),
-              _ConsentOptionTile(
-                tileKey: const Key('consent-option-accepted'),
-                title: 'Permitir IA en la nube',
-                subtitle:
-                    'Envía únicamente las fotos recortadas al backend configurado cuando solicites análisis con IA.',
-                icon: Icons.cloud_upload_outlined,
-                selected: current == CloudAiConsentStatus.accepted,
-                onTap: () => selectStatus(CloudAiConsentStatus.accepted),
-              ),
-              const SizedBox(height: 8),
-              _ConsentOptionTile(
-                tileKey: const Key('consent-option-undecided'),
-                title: 'Preguntar en el próximo uso',
-                subtitle:
-                    'Restablece tu elección para volver a mostrar el aviso de privacidad antes de subir una foto.',
-                icon: Icons.help_outline,
-                selected: current == CloudAiConsentStatus.undecided,
-                onTap: () => selectStatus(CloudAiConsentStatus.undecided),
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Resumen de privacidad',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        '• Sin tu consentimiento explícito no se sube ninguna imagen ni se procesa la cola automática en la nube.\n'
-                        '• El OCR en dispositivo, el editor manual, los medleys locales, el tempo y la estructura funcionan sin enviar datos fuera del teléfono.',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        key: const Key('privacy-open-ai-activity-button'),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AiActivityPage(),
-                          ),
-                        ),
-                        icon: const Icon(Icons.analytics_outlined),
-                        label: const Text('Ver registro y límites de IA'),
-                      ),
-                    ],
+                const SizedBox(height: MswSpacing.sm),
+                Text(
+                  'Elige cómo procesar las fotos de canciones y medleys:',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                _ConsentOptionTile(
+                  tileKey: const Key('consent-option-device-only'),
+                  title: 'Solo en el dispositivo (OCR local)',
+                  subtitle:
+                      'Nunca envía fotos al servidor ni a la IA en la nube. Toda la captura y detección ocurre localmente.',
+                  icon: Icons.phonelink_lock,
+                  selected: current == CloudAiConsentStatus.deviceOnly,
+                  onTap: () => selectStatus(CloudAiConsentStatus.deviceOnly),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                _ConsentOptionTile(
+                  tileKey: const Key('consent-option-accepted'),
+                  title: 'Permitir IA en la nube',
+                  subtitle:
+                      'Envía únicamente las fotos recortadas al backend configurado cuando solicites análisis con IA.',
+                  icon: Icons.cloud_upload_outlined,
+                  selected: current == CloudAiConsentStatus.accepted,
+                  onTap: () => selectStatus(CloudAiConsentStatus.accepted),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                _ConsentOptionTile(
+                  tileKey: const Key('consent-option-undecided'),
+                  title: 'Preguntar en el próximo uso',
+                  subtitle:
+                      'Restablece tu elección para volver a mostrar el aviso de privacidad antes de subir una foto.',
+                  icon: Icons.help_outline,
+                  selected: current == CloudAiConsentStatus.undecided,
+                  onTap: () => selectStatus(CloudAiConsentStatus.undecided),
+                ),
+                const SizedBox(height: MswSpacing.md),
+                MswActionTileCard(
+                  key: const Key('privacy-open-ai-activity-button'),
+                  title: 'Actividad IA',
+                  subtitle: 'Ver registro y límites de IA',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AiActivityPage(),
+                    ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: MswSpacing.xs),
+                MswActionTileCard(
+                  key: const Key('privacy-open-offline-queue-button'),
+                  title: 'Gestionar cola offline',
+                  subtitle: queueItems.isEmpty
+                      ? 'Sin fotos pendientes de digitalizar.'
+                      : '${queueItems.length} ${queueItems.length == 1 ? 'foto pendiente' : 'fotos pendientes'} de digitalizar.',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OfflineQueuePage(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.md),
+                Text(
+                  'ACERCA DE LA APP',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: MswSpacing.xs),
+                MswActionTileCard(
+                  key: const Key('app-version-card'),
+                  title: 'Versión de Music Sunday Worship',
+                  subtitle: AppVersionInfo.displayLabel,
+                  onTap: () => _openChangelogSheet(context),
+                ),
+              ],
+            ),
           );
         },
       ),
+    );
+  }
+
+  Future<void> _openChangelogSheet(BuildContext context) async {
+    await showMswBottomSheet<void>(
+      context: context,
+      title: 'Notas de versión',
+      subtitle: 'Music Sunday Worship · ${AppVersionInfo.displayLabel}',
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MswSurfaceCard(
+              padding: const EdgeInsets.all(MswSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('v1.1.0 (build 2)', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: MswSpacing.xxs),
+                  Text(
+                    '• Rediseño completo en modo Claro y Oscuro con fuente Inter sin conexión.\n'
+                    '• Navegación inferior (Biblioteca, Playlists, Medleys) y Modo Escenario.\n'
+                    '• Cola offline dedicada, hojas modales y detección automática de secciones.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: MswSpacing.xs),
+            MswSurfaceCard(
+              padding: const EdgeInsets.all(MswSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('v1.0.0 (build 1)', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: MswSpacing.xxs),
+                  Text(
+                    '• Biblioteca local, transposición, arreglos, estructura, metrónomo, setlists, medleys y digitalización OCR/IA.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: MswSpacing.md),
+            MswPrimaryButton(
+              label: 'Cerrar',
+              onPressed: () => Navigator.of(sheetCtx).pop(),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -267,34 +364,52 @@ class _ConsentOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    final tokens = AppTheme.tokensOf(context);
+
+    return MswSurfaceCard(
       key: tileKey,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: selected ? theme.colorScheme.primary : Colors.grey.shade300,
-          width: selected ? 2 : 1,
-        ),
+      backgroundColor:
+          selected ? tokens.accentSoftBackground : tokens.surface,
+      borderColor: selected ? tokens.action : tokens.border,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: MswSpacing.sm,
+        vertical: MswSpacing.sm,
       ),
-      child: ListTile(
-        leading: Icon(
-          icon,
-          color: selected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(subtitle),
-        trailing: Icon(
-          selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-          color: selected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              icon,
+              color: selected ? tokens.accentSoftForeground : tokens.subtleText,
+            ),
+          ),
+          const SizedBox(width: MswSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: selected ? tokens.accentSoftForeground : null,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(subtitle, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: MswSpacing.xs),
+          Icon(
+            selected
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
+            color: selected ? tokens.accentSoftForeground : tokens.subtleText,
+          ),
+        ],
       ),
     );
   }

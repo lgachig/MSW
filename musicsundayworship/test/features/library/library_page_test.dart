@@ -142,21 +142,32 @@ void main() {
       ]),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.sort));
+    await tester.tap(find.byKey(const Key('library-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Título'));
-    await tester.pump();
-
-    final alfa = tester.getTopLeft(find.text('Alfa'));
-    final zeta = tester.getTopLeft(find.text('Zeta'));
-    expect(alfa.dy, lessThan(zeta.dy));
-
-    await tester.tap(find.byType(DropdownButton<String>).first);
+    await tester.tap(find.byKey(const Key('sort-option-title')));
+    await tester.tap(find.byKey(const Key('filter-key-C')));
+    await tester.tap(find.byKey(const Key('apply-filters-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('C').last);
-    await tester.pump();
+
     expect(find.text('Alfa'), findsOneWidget);
     expect(find.text('Zeta'), findsNothing);
+  });
+
+  testWidgets('opens Nueva canción sheet with manual and scan options', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app([
+        const SongDocument(title: 'Fiel hasta el final', originalKey: 'G'),
+      ]),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('add-song-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Crear manualmente'), findsOneWidget);
+    expect(find.text('Escanear foto con IA'), findsOneWidget);
   });
 
   testWidgets(

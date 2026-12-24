@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../structure/song_structure_editor_page.dart';
 import 'song_editor_page.dart';
 
@@ -109,8 +111,12 @@ Future<ArrangementSetupResult?> showArrangementSetupDialog(
   required String defaultName,
   String? currentKey,
 }) {
-  return showDialog<ArrangementSetupResult>(
+  return showMswBottomSheet<ArrangementSetupResult>(
     context: context,
+    title: 'Nuevo arreglo',
+    subtitle: currentKey != null
+        ? 'Nota actual: $currentKey. Elige si deseas mantenerla o cambiarla.'
+        : 'Configura el nombre y tonalidad del arreglo.',
     builder: (_) => _ArrangementSetupDialog(
       defaultName: defaultName,
       currentKey: currentKey,
@@ -166,96 +172,74 @@ class _ArrangementSetupDialogState extends State<_ArrangementSetupDialog> {
         ? widget.defaultName
         : _nameController.text.trim();
 
-    return AlertDialog(
-      title: const Text('Nuevo arreglo'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final tokens = AppTheme.tokensOf(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('arrangement-setup-name'),
+          controller: _nameController,
+          decoration: const InputDecoration(labelText: 'Nombre del arreglo'),
+        ),
+        const SizedBox(height: MswSpacing.md),
+        Wrap(
+          spacing: MswSpacing.xs,
+          runSpacing: MswSpacing.xs,
           children: [
-            TextField(
-              key: const Key('arrangement-setup-name'),
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Nombre del arreglo',
+            ChoiceChip(
+              key: const Key('arrangement-keep-key-chip'),
+              selectedColor: tokens.accentSoftBackground,
+              label: Text(
+                baseKey != null ? 'Mantener nota ($baseKey)' : 'Mantener nota',
               ),
+              selected: !_changeKey,
+              onSelected: (_) => setState(() => _changeKey = false),
             ),
-            const SizedBox(height: 16),
-            Text(
-              baseKey != null
-                  ? 'Nota actual: $baseKey. ¿Deseas mantener la nota o cambiar de tonalidad?'
-                  : '¿Deseas asignar o cambiar la tonalidad del arreglo?',
-              style: Theme.of(context).textTheme.bodyMedium,
+            ChoiceChip(
+              key: const Key('arrangement-change-key-chip'),
+              selectedColor: tokens.accentSoftBackground,
+              label: const Text('Cambiar nota'),
+              selected: _changeKey,
+              onSelected: (_) => setState(() => _changeKey = true),
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  key: const Key('arrangement-keep-key-chip'),
-                  label: Text(
-                    baseKey != null ? 'Mantener nota ($baseKey)' : 'Mantener nota',
-                  ),
-                  selected: !_changeKey,
-                  onSelected: (_) => setState(() => _changeKey = false),
-                ),
-                ChoiceChip(
-                  key: const Key('arrangement-change-key-chip'),
-                  label: const Text('Cambiar nota'),
-                  selected: _changeKey,
-                  onSelected: (_) => setState(() => _changeKey = true),
-                ),
-              ],
-            ),
-            if (_changeKey) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Nueva tonalidad:',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final root in _arrangementBaseKeys)
-                    Builder(
-                      builder: (context) {
-                        final label = _formatKeyChoice(root, minor: minor);
-                        return ChoiceChip(
-                          key: Key('setup-key-$label'),
-                          label: Text(label),
-                          selected: _selectedKey == label,
-                          onSelected: (_) =>
-                              setState(() => _selectedKey = label),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        OutlinedButton.icon(
-          key: const Key('arrangement-setup-structure-button'),
-          onPressed: () => Navigator.of(context).pop(
-            ArrangementSetupResult(
-              name: name,
-              targetKey: finalKey,
-              editStructureFirst: true,
-            ),
+        if (_changeKey) ...[
+          const SizedBox(height: MswSpacing.sm),
+          Text(
+            'Nueva tonalidad:',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
-          icon: const Icon(Icons.reorder, size: 18),
-          label: const Text('Cambiar estructura'),
-        ),
-        FilledButton.icon(
+          const SizedBox(height: MswSpacing.xs),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final root in _arrangementBaseKeys)
+                Builder(
+                  builder: (context) {
+                    final label = _formatKeyChoice(root, minor: minor);
+                    return ChoiceChip(
+                      key: Key('setup-key-$label'),
+                      selectedColor: tokens.accentSoftBackground,
+                      label: Text(
+                        label,
+                        style: AppTheme.chordStyle(context, fontSize: 13),
+                      ),
+                      selected: _selectedKey == label,
+                      onSelected: (_) => setState(() => _selectedKey = label),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: MswSpacing.md),
+        MswPrimaryButton(
           key: const Key('arrangement-setup-edit-button'),
+          icon: Icons.edit_outlined,
+          label: 'Editar canción',
           onPressed: () => Navigator.of(context).pop(
             ArrangementSetupResult(
               name: name,
@@ -263,8 +247,24 @@ class _ArrangementSetupDialogState extends State<_ArrangementSetupDialog> {
               editStructureFirst: false,
             ),
           ),
-          icon: const Icon(Icons.edit, size: 18),
-          label: const Text('Editar canción'),
+        ),
+        const SizedBox(height: MswSpacing.xs),
+        MswSecondaryButton(
+          key: const Key('arrangement-setup-structure-button'),
+          icon: Icons.reorder,
+          label: 'Cambiar estructura',
+          onPressed: () => Navigator.of(context).pop(
+            ArrangementSetupResult(
+              name: name,
+              targetKey: finalKey,
+              editStructureFirst: true,
+            ),
+          ),
+        ),
+        const SizedBox(height: MswSpacing.xs),
+        MswSecondaryButton(
+          label: 'Cancelar',
+          onPressed: () => Navigator.of(context).pop(),
         ),
       ],
     );
@@ -320,43 +320,34 @@ class _ArrangementEditorPageState extends ConsumerState<ArrangementEditorPage> {
 
   Future<void> _changeArrangementKey() async {
     final minor = _isMinorKeyLabel(_currentKey);
-    final chosen = await showModalBottomSheet<String>(
+    final chosen = await showMswBottomSheet<String>(
       context: context,
+      title: 'Cambiar tonalidad del arreglo',
+      subtitle: 'Los acordes se transpondrán automáticamente.',
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Cambiar tonalidad del arreglo',
-                  style: Theme.of(sheetContext).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final root in _arrangementBaseKeys)
-                      Builder(
-                        builder: (context) {
-                          final label = _formatKeyChoice(root, minor: minor);
-                          return ChoiceChip(
-                            key: Key('editor-key-$label'),
-                            label: Text(label),
-                            selected: _currentKey == label,
-                            onSelected: (_) =>
-                                Navigator.of(sheetContext).pop(label),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        final tokens = AppTheme.tokensOf(sheetContext);
+        return Wrap(
+          spacing: MswSpacing.xs,
+          runSpacing: MswSpacing.xs,
+          children: [
+            for (final root in _arrangementBaseKeys)
+              Builder(
+                builder: (context) {
+                  final label = _formatKeyChoice(root, minor: minor);
+                  final selected = _currentKey == label;
+                  return ChoiceChip(
+                    key: Key('editor-key-$label'),
+                    selectedColor: tokens.accentSoftBackground,
+                    label: Text(
+                      label,
+                      style: AppTheme.chordStyle(sheetContext, fontSize: 14),
+                    ),
+                    selected: selected,
+                    onSelected: (_) => Navigator.of(sheetContext).pop(label),
+                  );
+                },
+              ),
+          ],
         );
       },
     );
@@ -438,81 +429,111 @@ class _ArrangementEditorPageState extends ConsumerState<ArrangementEditorPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.arrangementId == null ? 'Nuevo arreglo' : 'Editar arreglo',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            key: const Key('save-arrangement-appbar-button'),
+            tooltip: 'Guardar arreglo',
+            onPressed: _saving ? null : _save,
+            icon: const Icon(Icons.check),
+          ),
+        ],
       ),
-      actions: [
-        IconButton(
-          key: const Key('save-arrangement-appbar-button'),
-          tooltip: 'Guardar arreglo',
-          onPressed: _saving ? null : _save,
-          icon: const Icon(Icons.save),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          MswSpacing.md,
+          MswSpacing.xs,
+          MswSpacing.md,
+          MswSpacing.lg,
         ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        TextField(
-          controller: _name,
-          decoration: const InputDecoration(labelText: 'Nombre del arreglo'),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            widget.arrangementId == null ? 'Nuevo arreglo' : 'Editar arreglo',
+            style: theme.textTheme.headlineMedium,
+          ),
+          if (widget.song != null) ...[
+            const SizedBox(height: MswSpacing.xxs),
+            Text(
+              '${widget.song!.title} / Orden de ejecución',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          const SizedBox(height: MswSpacing.md),
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'Nombre del arreglo'),
+          ),
+          const SizedBox(height: MswSpacing.sm),
+          MswSurfaceCard(
+            padding: const EdgeInsets.all(MswSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Nota: ${_currentKey ?? 'Sin especificar'}',
                   key: const Key('arrangement-editor-key'),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: _currentKey != null ? tokens.chord : null,
+                  ),
                 ),
-                OutlinedButton.icon(
-                  key: const Key('arrangement-change-key-button'),
-                  onPressed: _changeArrangementKey,
-                  icon: const Icon(Icons.music_note, size: 18),
-                  label: const Text('Cambiar nota'),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('arrangement-edit-structure-button'),
-                  onPressed: _editStructure,
-                  icon: const Icon(Icons.reorder, size: 18),
-                  label: const Text('Cambiar estructura'),
+                const SizedBox(height: MswSpacing.xs),
+                Row(
+                  children: [
+                    Expanded(
+                      child: MswSecondaryButton(
+                        key: const Key('arrangement-change-key-button'),
+                        icon: Icons.music_note_outlined,
+                        label: 'Cambiar nota',
+                        onPressed: _changeArrangementKey,
+                      ),
+                    ),
+                    const SizedBox(width: MswSpacing.xs),
+                    Expanded(
+                      child: MswSecondaryButton(
+                        key: const Key('arrangement-edit-structure-button'),
+                        icon: Icons.reorder,
+                        label: 'Cambiar estructura',
+                        onPressed: _editStructure,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _content,
-          minLines: 16,
-          maxLines: 28,
-          style: const TextStyle(fontFamily: 'monospace'),
-          decoration: const InputDecoration(
-            labelText: 'Letra y acordes',
-            border: OutlineInputBorder(),
+          const SizedBox(height: MswSpacing.sm),
+          TextField(
+            controller: _content,
+            minLines: 14,
+            maxLines: 26,
+            style: AppTheme.monoStyle(context, fontSize: 15),
+            decoration: const InputDecoration(
+              labelText: 'Letra y acordes',
+              alignLabelWithHint: true,
+            ),
           ),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(_error!, key: const Key('arrangement-save-error')),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: MswSpacing.sm),
+              child: Text(
+                _error!,
+                key: const Key('arrangement-save-error'),
+                style: TextStyle(color: tokens.destructive),
+              ),
+            ),
+          const SizedBox(height: MswSpacing.md),
+          MswPrimaryButton(
+            key: const Key('save-arrangement-button'),
+            icon: Icons.save_outlined,
+            label: _saving ? 'Guardando…' : 'Guardar arreglo',
+            onPressed: _saving ? null : _save,
           ),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          key: const Key('save-arrangement-button'),
-          onPressed: _saving ? null : _save,
-          icon: const Icon(Icons.save),
-          label: Text(_saving ? 'Guardando…' : 'Guardar arreglo'),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

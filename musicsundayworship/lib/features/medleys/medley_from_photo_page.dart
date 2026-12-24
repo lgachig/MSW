@@ -9,6 +9,7 @@ import '../../data/medley_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../capture/ai_guard_service.dart';
 import '../capture/device_ocr_service.dart';
 import '../capture/privacy_consent_dialog.dart';
@@ -355,10 +356,21 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
+    final destructiveTones = AppTheme.statusTones(
+      theme.brightness,
+      Colors.red,
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medley desde fotos (IA)'),
+        leading: IconButton(
+          tooltip: 'Cerrar',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        titleSpacing: 0,
+        title: const Text('Importar medley'),
         actions: [
           IconButton(
             key: const Key('medley-photo-privacy-button'),
@@ -372,229 +384,277 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            MswSpacing.md,
+            MswSpacing.xs,
+            MswSpacing.md,
+            MswSpacing.lg,
+          ),
+          children: [
+            Text(
+              'Digitaliza una hoja con varias canciones.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: tokens.subtleText,
+              ),
+            ),
+            const SizedBox(height: MswSpacing.sm),
+            MswSurfaceCard(
+              padding: const EdgeInsets.all(MswSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     '1. Fotos del medley (puedes agregar varias páginas)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  const SizedBox(height: MswSpacing.sm),
+                  Row(
                     children: [
-                      OutlinedButton.icon(
-                        key: const Key('medley-camera-button'),
-                        onPressed: _busy ? null : _pickFromCamera,
-                        icon: const Icon(Icons.photo_camera, size: 18),
-                        label: const Text('Tomar foto'),
+                      Expanded(
+                        child: MswSecondaryButton(
+                          key: const Key('medley-camera-button'),
+                          icon: Icons.photo_camera_outlined,
+                          label: 'Tomar foto',
+                          onPressed: _busy ? null : _pickFromCamera,
+                        ),
                       ),
-                      OutlinedButton.icon(
-                        key: const Key('medley-gallery-button'),
-                        onPressed: _busy ? null : _pickFromGallery,
-                        icon: const Icon(Icons.photo_library, size: 18),
-                        label: const Text('Galería (varias)'),
+                      const SizedBox(width: MswSpacing.xs),
+                      Expanded(
+                        child: MswSecondaryButton(
+                          key: const Key('medley-gallery-button'),
+                          icon: Icons.photo_library_outlined,
+                          label: 'Galería (varias)',
+                          onPressed: _busy ? null : _pickFromGallery,
+                        ),
                       ),
                     ],
                   ),
                   if (_photoPaths.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    for (var i = 0; i < _photoPaths.length; i++)
-                      ListTile(
-                        dense: true,
+                    const SizedBox(height: MswSpacing.sm),
+                    for (var i = 0; i < _photoPaths.length; i++) ...[
+                      MswSurfaceCard(
                         key: Key('medley-photo-page-$i'),
-                        leading: _fileExists(_photoPaths[i])
-                            ? Image.file(
-                                File(_photoPaths[i]),
-                                width: 36,
-                                height: 36,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.image),
-                              )
-                            : const Icon(Icons.image),
-                        title: Text('Página ${i + 1}'),
-                        subtitle: Text(
-                          _photoPaths[i].split('/').last,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MswSpacing.sm,
+                          vertical: MswSpacing.xs,
                         ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _photoPaths.removeAt(i)),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(MswRadius.sm),
+                              child: _fileExists(_photoPaths[i])
+                                  ? Image.file(
+                                      File(_photoPaths[i]),
+                                      width: 40,
+                                      height: 40,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        Icons.image_outlined,
+                                        color: tokens.accentSoftForeground,
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 40,
+                                      height: 40,
+                                      color: tokens.accentSoftBackground,
+                                      child: Icon(
+                                        Icons.image_outlined,
+                                        color: tokens.accentSoftForeground,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(width: MswSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Página ${i + 1}',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                  Text(
+                                    _photoPaths[i].split('/').last,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(
+                                      () => _photoPaths.removeAt(i),
+                                    ),
+                            ),
+                          ],
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
+                      const SizedBox(height: MswSpacing.xs),
+                    ],
+                    const SizedBox(height: MswSpacing.xs),
+                    MswPrimaryButton(
                       key: const Key('run-medley-ai-button'),
+                      icon: Icons.auto_awesome,
+                      label: _processingAi
+                          ? 'Mejorando medley con IA…'
+                          : 'Digitalizar / Mejorar con IA (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
                       onPressed: _busy ? null : _runAiMedleyAndAnalyze,
-                      icon: const Icon(Icons.auto_awesome),
-                      label: Text(
-                        _processingAi
-                            ? 'Mejorando medley con IA…'
-                            : 'Digitalizar / Mejorar con IA (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
-                      ),
                     ),
-                    const SizedBox(height: 8),
-                    FilledButton.tonalIcon(
+                    const SizedBox(height: MswSpacing.xs),
+                    MswSecondaryButton(
                       key: const Key('run-medley-ocr-button'),
+                      icon: Icons.document_scanner_outlined,
+                      label: _processingOcr
+                          ? 'Digitalizando con OCR…'
+                          : 'Solo OCR en dispositivo (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
                       onPressed: _busy ? null : _runMultiPhotoOcrAndAnalyze,
-                      icon: const Icon(Icons.document_scanner),
-                      label: Text(
-                        _processingOcr
-                            ? 'Digitalizando con OCR…'
-                            : 'Solo OCR en dispositivo (${_photoPaths.length} ${_photoPaths.length == 1 ? 'foto' : 'fotos'})',
-                      ),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: MswSpacing.md),
                   TextField(
                     key: const Key('medley-ocr-text-input'),
                     controller: _ocrTextController,
                     minLines: 3,
                     maxLines: null,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    style: AppTheme.monoStyle(context, fontSize: 13),
                     decoration: const InputDecoration(
                       labelText: 'Texto combinado del medley (OCR / manual)',
                       hintText:
                           '1. Canción Uno (C)\nAutor: ...\n## Coro\nC   G\nLetra...',
-                      border: OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
+                  const SizedBox(height: MswSpacing.xs),
+                  MswSecondaryButton(
                     key: const Key('analyze-medley-text-button'),
+                    icon: Icons.tune,
+                    label: 'Analizar texto con Agente de Medleys',
                     onPressed: _busy ? null : _analyzeCombinedText,
-                    icon: const Icon(Icons.tune),
-                    label: const Text('Analizar texto con Agente de Medleys'),
                   ),
                 ],
               ),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Card(
-              color: theme.colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
+            if (_error != null) ...[
+              const SizedBox(height: MswSpacing.sm),
+              MswSurfaceCard(
+                backgroundColor: destructiveTones.background,
+                borderColor: destructiveTones.foreground.withValues(alpha: 0.4),
                 child: Text(
                   _error!,
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  style: TextStyle(color: destructiveTones.foreground),
                 ),
               ),
-            ),
-          ],
-          if (_proposal != null && _reviewItems.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Card(
-              key: const Key('medley-agent-proposal-card'),
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
+            ],
+            if (_proposal != null && _reviewItems.isNotEmpty) ...[
+              const SizedBox(height: MswSpacing.md),
+              MswSurfaceCard(
+                key: const Key('medley-agent-proposal-card'),
+                backgroundColor: tokens.accentSoftBackground,
+                borderColor: tokens.action.withValues(alpha: 0.28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.auto_awesome),
-                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.auto_awesome,
+                          size: 18,
+                          color: tokens.accentSoftForeground,
+                        ),
+                        const SizedBox(width: MswSpacing.xs),
                         Expanded(
                           child: Text(
                             '2. Sugerencia del Agente (confirmación obligatoria)',
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
+                              color: tokens.accentSoftForeground,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(_proposal!.rationale),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: MswSpacing.xs),
+                    Text(_proposal!.rationale, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: MswSpacing.sm),
                     TextField(
                       key: const Key('medley-photo-name-input'),
                       controller: _medleyNameController,
                       decoration: const InputDecoration(
                         labelText: 'Nombre del medley',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < _reviewItems.length; i++)
-              _buildReviewSongCard(i, _reviewItems[i]),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    key: const Key('discard-medley-photo-button'),
-                    onPressed: _saving
-                        ? null
-                        : () async {
-                            final guard = ref.read(aiGuardServiceProvider);
-                            await guard.markDecision(
-                              _aiDigitizeTraceId,
-                              AiDecision.descartada,
-                            );
-                            await guard.markDecision(
-                              _medleyAgentTraceId,
-                              AiDecision.descartada,
-                            );
-                            if (context.mounted) {
-                              Navigator.of(context).pop();
-                            }
-                          },
-                    child: const Text('Descartar'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton.icon(
-                    key: const Key('confirm-medley-photo-button'),
-                    onPressed: _saving ? null : _confirmAndSave,
-                    icon: const Icon(Icons.check),
-                    label: Text(
-                      _saving
-                          ? 'Guardando…'
-                          : 'Confirmar y crear medley',
+              const SizedBox(height: MswSpacing.sm),
+              for (var i = 0; i < _reviewItems.length; i++)
+                _buildReviewSongCard(i, _reviewItems[i]),
+              const SizedBox(height: MswSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: MswSecondaryButton(
+                      key: const Key('discard-medley-photo-button'),
+                      label: 'Descartar',
+                      onPressed: _saving
+                          ? null
+                          : () async {
+                              final guard = ref.read(aiGuardServiceProvider);
+                              await guard.markDecision(
+                                _aiDigitizeTraceId,
+                                AiDecision.descartada,
+                              );
+                              await guard.markDecision(
+                                _medleyAgentTraceId,
+                                AiDecision.descartada,
+                              );
+                              if (context.mounted) {
+                                Navigator.of(context).pop();
+                              }
+                            },
                     ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: MswSpacing.sm),
+                  Expanded(
+                    flex: 2,
+                    child: MswPrimaryButton(
+                      key: const Key('confirm-medley-photo-button'),
+                      icon: Icons.check,
+                      label: _saving
+                          ? 'Guardando…'
+                          : 'Confirmar y crear medley',
+                      onPressed: _saving ? null : _confirmAndSave,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _buildReviewSongCard(int index, ReviewedMedleySong item) {
     final inLibrary = item.existsInLibrary;
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     final statusTones = AppTheme.chipTones(
-      Theme.of(context).brightness,
+      theme.brightness,
       inLibrary ? Colors.green : Colors.amber,
     );
 
-    return Card(
-      key: Key('review-song-$index'),
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: MswSpacing.xs),
+      child: MswSurfaceCard(
+        key: Key('review-song-$index'),
+        padding: const EdgeInsets.all(MswSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -610,20 +670,23 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 Expanded(
                   child: Text(
                     item.title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+                    style: theme.textTheme.titleMedium,
                   ),
                 ),
-                Chip(
+                Container(
                   key: Key('review-status-$index'),
-                  backgroundColor: statusTones.background,
-                  label: Text(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusTones.background,
+                    borderRadius: BorderRadius.circular(MswRadius.sm),
+                  ),
+                  child: Text(
                     inLibrary ? 'En biblioteca' : 'Nueva → Biblioteca',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                       color: statusTones.foreground,
                     ),
                   ),
@@ -631,7 +694,7 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
               ],
             ),
             if (!inLibrary) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: MswSpacing.xs),
               TextFormField(
                 key: Key('review-title-$index'),
                 initialValue: item.title,
@@ -641,7 +704,7 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 ),
                 onChanged: (v) => item.title = v,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MswSpacing.xs),
               Row(
                 children: [
                   Expanded(
@@ -656,7 +719,7 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                       onChanged: (v) => item.author = v,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MswSpacing.xs),
                   Expanded(
                     child: TextFormField(
                       key: Key('review-source-$index'),
@@ -671,18 +734,18 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 ],
               ),
               if (item.candidate.sectionNames.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: MswSpacing.xs),
                 Text(
                   'Secciones: ${item.candidate.sectionNames.join(' · ')}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall,
                 ),
               ],
               ExpansionTile(
                 key: Key('review-structure-tile-$index'),
                 tilePadding: EdgeInsets.zero,
-                title: const Text(
+                title: Text(
                   'Ver / editar estructura (letra y acordes)',
-                  style: TextStyle(fontSize: 13),
+                  style: theme.textTheme.bodySmall,
                 ),
                 children: [
                   TextFormField(
@@ -690,37 +753,35 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                     initialValue: item.rawContent,
                     minLines: 3,
                     maxLines: 8,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                    ),
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                    style: AppTheme.monoStyle(context, fontSize: 12),
+                    decoration: const InputDecoration(isDense: true),
                     onChanged: (v) => item.rawContent = v,
                   ),
                 ],
               ),
             ] else
               Padding(
-                padding: const EdgeInsets.only(left: 12, bottom: 4),
+                padding: const EdgeInsets.only(
+                  left: MswSpacing.sm,
+                  bottom: MswSpacing.xxs,
+                ),
                 child: Text(
                   'Enlazada con biblioteca (${item.matchedLibrarySong?.author ?? 'Autor guardado'}) · Original: ${item.originalKey ?? '—'}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall,
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MswSpacing.xs),
             Row(
               children: [
-                const Text('Tono en medley: '),
-                const SizedBox(width: 8),
+                Text('Tono en medley: ', style: theme.textTheme.bodySmall),
+                const SizedBox(width: MswSpacing.xs),
                 DropdownButton<String>(
                   key: Key('review-target-key-$index'),
                   value: playlistKeyOptions.contains(item.medleyTargetKey)
                       ? item.medleyTargetKey
                       : null,
                   hint: Text(item.medleyTargetKey ?? 'Original'),
+                  underline: const SizedBox.shrink(),
                   items: [
                     for (final k in playlistKeyOptions)
                       DropdownMenuItem(value: k, child: Text(k)),
@@ -737,18 +798,20 @@ class _MedleyFromPhotoPageState extends ConsumerState<MedleyFromPhotoPage> {
                 ),
                 const Spacer(),
                 if (item.originalKey != null)
-                  Text('Detectado: ${item.originalKey}'),
+                  Text(
+                    'Detectado: ${item.originalKey}',
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
             ),
             if (index + 1 < _reviewItems.length && item.bridgeAfter != null)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: MswSpacing.xxs),
                 child: Text(
                   'Puente siguiente: ${item.bridgeAfter!.label} (${item.bridgeAfter!.chords.join(' ')})',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.primary,
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
