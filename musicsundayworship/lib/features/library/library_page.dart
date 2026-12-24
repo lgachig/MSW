@@ -416,13 +416,20 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                 ),
               ),
               const SizedBox(height: MswSpacing.xs),
-              if (queueItems.isNotEmpty)
-                _OfflineQueueSection(items: queueItems),
               Expanded(
                 child: visible.isEmpty
-                    ? _EmptyState(
-                        hasSongs: activeSongs.isNotEmpty,
-                        onAddSong: () => widget._addSong(context),
+                    ? SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            if (queueItems.isNotEmpty)
+                              _OfflineQueueSection(items: queueItems),
+                            const SizedBox(height: MswSpacing.md),
+                            _EmptyState(
+                              hasSongs: activeSongs.isNotEmpty,
+                              onAddSong: () => widget._addSong(context),
+                            ),
+                          ],
+                        ),
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(
@@ -431,11 +438,15 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                           MswSpacing.md,
                           MswSpacing.md,
                         ),
-                        itemCount: visible.length,
+                        itemCount: visible.length + (queueItems.isNotEmpty ? 1 : 0),
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: MswSpacing.xs),
                         itemBuilder: (context, index) {
-                          final song = visible[index];
+                          if (queueItems.isNotEmpty && index == 0) {
+                            return _OfflineQueueSection(items: queueItems);
+                          }
+                          final song =
+                              visible[index - (queueItems.isNotEmpty ? 1 : 0)];
                           final sKey = _songKey(song);
                           final metaParts = <String>[
                             if (song.originalKey != null &&

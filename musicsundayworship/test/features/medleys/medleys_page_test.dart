@@ -198,7 +198,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MedleysPage), findsOneWidget);
-    expect(find.text('Medleys'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(MedleysPage),
+        matching: find.text('Medleys'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

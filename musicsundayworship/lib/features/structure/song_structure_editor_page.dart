@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/ai_trace_repository.dart';
 import '../../data/song_repository.dart';
 import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import '../capture/ai_guard_service.dart';
 
 /// Provides distinct colors and icons for each musical section type across
@@ -826,6 +828,8 @@ class _SongStructureEditorPageState
     );
     final expandedSections = currentStructure.expand();
 
+    final tokens = AppTheme.tokensOf(context);
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Editor de estructura'),
@@ -834,13 +838,16 @@ class _SongStructureEditorPageState
             key: const Key('suggest-structure-button'),
             tooltip: 'Sugerir estructura desde letra',
             onPressed: _showSuggestStructureDialog,
-            icon: const Icon(Icons.auto_awesome),
+            icon: Icon(
+              Icons.auto_awesome,
+              color: tokens.accentSoftForeground,
+            ),
           ),
           IconButton(
             key: const Key('duplicate-structure-button'),
             tooltip: 'Duplicar versión',
             onPressed: _duplicateStructure,
-            icon: const Icon(Icons.copy_all),
+            icon: const Icon(Icons.copy_all_outlined),
           ),
           IconButton(
             key: const Key('save-structure-button'),
@@ -858,19 +865,27 @@ class _SongStructureEditorPageState
       ),
       body: Column(
         children: [
-          // Header: Song title, Structure name & version switch
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              MswSpacing.md,
+              MswSpacing.xs,
+              MswSpacing.md,
+              MswSpacing.xs,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   widget.song.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.grey.shade700,
-                      ),
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 8),
+                Text(
+                  'Bloques de letra',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: MswSpacing.xs),
                 Row(
                   children: [
                     Expanded(
@@ -879,14 +894,13 @@ class _SongStructureEditorPageState
                         controller: _nameController,
                         decoration: const InputDecoration(
                           labelText: 'Nombre de la versión de estructura',
-                          border: OutlineInputBorder(),
                           isDense: true,
-                          prefixIcon: Icon(Icons.folder_special, size: 20),
+                          prefixIcon: Icon(Icons.folder_special_outlined, size: 20),
                         ),
                       ),
                     ),
                     if (_availableStructures.length > 1) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: MswSpacing.xs),
                       PopupMenuButton<SongStructure>(
                         tooltip: 'Cambiar de versión',
                         icon: const Icon(Icons.swap_horiz),
@@ -899,10 +913,7 @@ class _SongStructureEditorPageState
                         },
                         itemBuilder: (context) => [
                           for (final s in _availableStructures)
-                            PopupMenuItem(
-                              value: s,
-                              child: Text(s.name),
-                            ),
+                            PopupMenuItem(value: s, child: Text(s.name)),
                         ],
                       ),
                     ],
@@ -910,77 +921,79 @@ class _SongStructureEditorPageState
                 ),
                 if (_errorMessage != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: MswSpacing.xs),
                     child: Text(
                       _errorMessage!,
-                      style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                      style: TextStyle(color: tokens.destructive, fontSize: 13),
                     ),
                   ),
               ],
             ),
           ),
-
-          // Live Expanded Sequence Preview Card
-          Container(
-            key: const Key('expanded-sequence-preview'),
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: MswSpacing.md,
+              vertical: MswSpacing.xxs,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.playlist_play, size: 18),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Secuencia expandida (${expandedSections.length} bloques):',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+            child: MswSurfaceCard(
+              key: const Key('expanded-sequence-preview'),
+              padding: const EdgeInsets.all(MswSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.playlist_play,
+                        size: 18,
+                        color: tokens.accentSoftForeground,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Secuencia expandida (${expandedSections.length} bloques):',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: tokens.accentSoftForeground,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < expandedSections.length; i++) ...[
-                        _buildPreviewChip(expandedSections[i]),
-                        if (i < expandedSections.length - 1)
-                          Icon(
-                            Icons.chevron_right,
-                            size: 16,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                      ],
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: MswSpacing.xs),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < expandedSections.length; i++) ...[
+                          _buildPreviewChip(expandedSections[i]),
+                          if (i < expandedSections.length - 1)
+                            Icon(
+                              Icons.chevron_right,
+                              size: 16,
+                              color: tokens.subtleText,
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-
-          // Add section quick bar
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: MswSpacing.md,
+              vertical: MswSpacing.xs,
+            ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   'Agregar:',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tokens.accentSoftForeground,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MswSpacing.xs),
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -991,24 +1004,22 @@ class _SongStructureEditorPageState
                           avatar: Icon(
                             Icons.auto_awesome,
                             size: 14,
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                            color: tokens.accentSoftForeground,
                           ),
                           label: Text(
                             'Sugerir de letra',
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onPrimaryContainer,
+                              color: tokens.accentSoftForeground,
                               fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
-                          ),
+                          backgroundColor: tokens.accentSoftBackground,
+                          side: BorderSide(color: tokens.action),
                           visualDensity: VisualDensity.compact,
                           onPressed: _showSuggestStructureDialog,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: MswSpacing.xs),
                         _buildAddButton(SectionType.intro),
                         _buildAddButton(SectionType.verso),
                         _buildAddButton(SectionType.precoro),
@@ -1023,7 +1034,6 @@ class _SongStructureEditorPageState
               ],
             ),
           ),
-
           const Divider(height: 1),
 
           // Reorderable list of sections with repeat controls and color coding
@@ -1122,45 +1132,43 @@ class _SongStructureEditorPageState
   Widget _buildStructureCard(StructureItem item, int index) {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
-    final bgColor = SectionStyle.backgroundColor(item.type, brightness: brightness);
-    final borderColor = SectionStyle.borderColor(item.type, brightness: brightness);
     final textColor = SectionStyle.textColor(item.type, brightness: brightness);
     final matchingSections = _getMatchingSongSections(item.type);
+
+    final tokens = AppTheme.tokensOf(context);
+    final indexLabel = (index + 1).toString().padLeft(2, '0');
 
     return Semantics(
       key: ValueKey(item.id),
       container: true,
-      label: '${item.name}, ${item.type.displayName}, repetir ${item.repeatCount} veces',
-      child: Card(
-        elevation: 0,
-        color: bgColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: borderColor, width: 1.5),
-        ),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      label:
+          '${item.name}, ${item.type.displayName}, repetir ${item.repeatCount} veces',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: MswSurfaceCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: MswSpacing.sm,
+            vertical: MswSpacing.xs,
+          ),
           child: Row(
             children: [
-              // Drag handle indicator
               ReorderableDragStartListener(
                 index: index,
                 child: Semantics(
                   label: 'Reordenar ${item.name}',
-                  child: Icon(
-                    Icons.drag_indicator,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  child: Icon(Icons.drag_indicator, color: tokens.subtleText),
                 ),
               ),
-              const SizedBox(width: 8),
-
-              // Section type icon
-              Icon(SectionStyle.icon(item.type), color: textColor, size: 20),
-              const SizedBox(width: 8),
-
-              // Section name & label
+              const SizedBox(width: MswSpacing.xs),
+              Text(
+                indexLabel,
+                style: AppTheme.monoStyle(
+                  context,
+                  fontSize: 13,
+                  color: tokens.accentSoftForeground,
+                ),
+              ),
+              const SizedBox(width: MswSpacing.xs),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1172,21 +1180,25 @@ class _SongStructureEditorPageState
                         Flexible(
                           child: Text(
                             item.name,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: textColor,
-                            ),
+                            style: theme.textTheme.titleMedium,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (matchingSections.length > 1) ...[
                           PopupMenuButton<String>(
                             key: Key('switch-section-$index'),
-                            icon: Icon(Icons.arrow_drop_down, color: textColor, size: 20),
-                            tooltip: 'Cambiar a otro ${item.type.displayName.toLowerCase()}',
+                            icon: Icon(
+                              Icons.arrow_drop_down,
+                              color: textColor,
+                              size: 20,
+                            ),
+                            tooltip:
+                                'Cambiar a otro ${item.type.displayName.toLowerCase()}',
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                            constraints: const BoxConstraints(
+                              minWidth: 24,
+                              minHeight: 24,
+                            ),
                             onSelected: (newName) {
                               if (newName == '__rename__') {
                                 _showChangeSectionNameDialog(index, item);
@@ -1203,7 +1215,11 @@ class _SongStructureEditorPageState
                                   child: Row(
                                     children: [
                                       if (s.name == item.name)
-                                        Icon(Icons.check, size: 16, color: textColor)
+                                        Icon(
+                                          Icons.check,
+                                          size: 16,
+                                          color: textColor,
+                                        )
                                       else
                                         const SizedBox(width: 16),
                                       const SizedBox(width: 8),
@@ -1236,21 +1252,18 @@ class _SongStructureEditorPageState
                     ),
                     Text(
                       item.type.displayName,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: textColor.withValues(alpha: 0.85),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: textColor,
                       ),
                     ),
                   ],
                 ),
               ),
-
-              // Repetition Controls: [-] [x3] [+]
               Container(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surface.withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: borderColor),
+                  color: tokens.background,
+                  borderRadius: BorderRadius.circular(MswRadius.sm),
+                  border: Border.all(color: tokens.border),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1259,22 +1272,26 @@ class _SongStructureEditorPageState
                       key: Key('decrement-repeat-$index'),
                       iconSize: 18,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       tooltip: 'Reducir repetición de ${item.name}',
                       icon: const Icon(Icons.remove),
                       onPressed: item.repeatCount > 1
-                          ? () => _updateRepeatCount(index, item.repeatCount - 1)
+                          ? () =>
+                                _updateRepeatCount(index, item.repeatCount - 1)
                           : null,
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
                         'x${item.repeatCount}',
                         key: Key('repeat-count-$index'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: theme.colorScheme.onSurface,
+                        style: AppTheme.monoStyle(
+                          context,
+                          fontSize: 13,
+                          color: tokens.accentSoftForeground,
                         ),
                       ),
                     ),
@@ -1282,24 +1299,25 @@ class _SongStructureEditorPageState
                       key: Key('increment-repeat-$index'),
                       iconSize: 18,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       tooltip: 'Aumentar repetición de ${item.name}',
                       icon: const Icon(Icons.add),
                       onPressed: item.repeatCount < 99
-                          ? () => _updateRepeatCount(index, item.repeatCount + 1)
+                          ? () =>
+                                _updateRepeatCount(index, item.repeatCount + 1)
                           : null,
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(width: 4),
-
-              // Delete item button
               IconButton(
                 key: Key('delete-item-$index'),
                 iconSize: 20,
-                color: theme.colorScheme.error,
+                color: tokens.destructive,
                 tooltip: 'Eliminar sección ${item.name}',
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () => _removeItem(index),

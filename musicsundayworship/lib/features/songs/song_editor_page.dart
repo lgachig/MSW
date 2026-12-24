@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/song_repository.dart';
-import '../../music_engine/chord.dart';
+import '../../music_engine/music_engine.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/msw_components.dart';
 import 'song_photo_page.dart';
 
 /// Converts pasted chord-over-lyric text into the ordered song model.
@@ -311,6 +313,8 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AppTheme.tokensOf(context);
     if (_loading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Editar canción')),
@@ -319,12 +323,11 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(editing ? 'Editar canción' : 'Nueva canción'),
         actions: [
           IconButton(
             key: const Key('editor-photo-button'),
             tooltip: 'Cargar desde foto',
-            icon: const Icon(Icons.document_scanner),
+            icon: const Icon(Icons.document_scanner_outlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => SongPhotoPage(
@@ -340,45 +343,106 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(
+            MswSpacing.md,
+            MswSpacing.xs,
+            MswSpacing.md,
+            MswSpacing.lg,
+          ),
           children: [
+            Text(
+              editing ? 'Editar canción' : 'Nueva canción',
+              style: theme.textTheme.headlineMedium,
+            ),
+            const SizedBox(height: MswSpacing.xxs),
+            Text(
+              editing && _title.text.trim().isNotEmpty
+                  ? _title.text.trim()
+                  : 'Letra, acordes y datos musicales',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: MswSpacing.md),
             TextFormField(
               controller: _title,
-              decoration: const InputDecoration(labelText: 'Título *'),
+              decoration: const InputDecoration(
+                labelText: 'Título *',
+                hintText: 'Nombre de la canción',
+              ),
               validator: (value) => _required(value, 'el título'),
             ),
+            const SizedBox(height: MswSpacing.sm),
             TextFormField(
               controller: _author,
-              decoration: const InputDecoration(labelText: 'Autor'),
+              decoration: const InputDecoration(
+                labelText: 'Autor',
+                hintText: 'Nombre del autor',
+              ),
             ),
+            const SizedBox(height: MswSpacing.sm),
             TextFormField(
               controller: _source,
-              decoration: const InputDecoration(labelText: 'Fuente'),
+              decoration: const InputDecoration(
+                labelText: 'Fuente',
+                hintText: 'URL o referencia',
+              ),
             ),
+            const SizedBox(height: MswSpacing.sm),
             TextFormField(
               controller: _key,
-              decoration: const InputDecoration(labelText: 'Tono *'),
+              decoration: const InputDecoration(
+                labelText: 'Tono *',
+                hintText: 'Ej. G, Am, D',
+              ),
               validator: (value) => _required(value, 'el tono'),
             ),
+            const SizedBox(height: MswSpacing.sm),
             Row(
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: _tempo,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Tempo'),
+                    style: AppTheme.monoStyle(context, fontSize: 15),
+                    decoration: const InputDecoration(
+                      labelText: 'Tempo',
+                      hintText: '72',
+                    ),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: MswSpacing.sm),
                 Expanded(
                   child: TextFormField(
                     controller: _timeSignature,
-                    decoration: const InputDecoration(labelText: 'Compás'),
+                    style: AppTheme.monoStyle(context, fontSize: 15),
+                    decoration: const InputDecoration(
+                      labelText: 'Compás',
+                      hintText: '4/4',
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: MswSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: MswSecondaryButton(
+                    label: _tempo.text.trim().isNotEmpty
+                        ? 'Tap: ${_tempo.text.trim()} BPM'
+                        : 'Tap Tempo',
+                    onPressed: _openTapTempoSheet,
+                  ),
+                ),
+                const SizedBox(width: MswSpacing.xs),
+                Expanded(
+                  child: MswSecondaryButton(
+                    label: 'Sugerir tempo',
+                    onPressed: _applySuggestedTempo,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: MswSpacing.sm),
             TextFormField(
               controller: _lyrics,
               minLines: 12,
@@ -388,24 +452,94 @@ class _SongEditorPageState extends ConsumerState<SongEditorPage> {
                 labelText: 'Letra y acordes (importar)',
                 hintText: 'G        C\nTu amor no cambia',
                 alignLabelWithHint: true,
-                border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
+            const SizedBox(height: MswSpacing.md),
+            MswPrimaryButton(
+              icon: Icons.save_outlined,
+              label: _saving ? 'Guardando…' : 'Guardar canción',
               onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.save),
-              label: Text(_saving ? 'Guardando…' : 'Guardar canción'),
             ),
             if (_saveError != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: MswSpacing.sm),
               Text(
                 _saveError!,
                 key: const Key('song-save-error'),
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(color: tokens.destructive),
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openTapTempoSheet() async {
+    final tracker = TapTempoTracker();
+    int? measured = int.tryParse(_tempo.text.trim());
+    await showMswBottomSheet<void>(
+      context: context,
+      title: 'Tap Tempo',
+      subtitle: 'Toca varias veces siguiendo el pulso.',
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setSheetState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MswSurfaceCard(
+              child: Center(
+                child: Text(
+                  '${measured ?? 72} BPM',
+                  style: AppTheme.monoStyle(
+                    sheetCtx,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.tokensOf(sheetCtx).chord,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: MswSpacing.sm),
+            MswActionTileCard(
+              title: 'Tocar al ritmo',
+              trailing: const Icon(Icons.touch_app_outlined),
+              onTap: () {
+                final bpm = tracker.recordTap();
+                if (bpm != null) setSheetState(() => measured = bpm);
+              },
+            ),
+            const SizedBox(height: MswSpacing.md),
+            MswPrimaryButton(
+              label: 'Usar BPM',
+              onPressed: () {
+                if (measured != null) {
+                  setState(() => _tempo.text = '$measured');
+                }
+                Navigator.of(sheetCtx).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _applySuggestedTempo() {
+    final suggestion = TempoSuggester.suggest(
+      title: _title.text,
+      text: _lyrics.text,
+    );
+    setState(() {
+      if (suggestion.tempo != null) {
+        _tempo.text = '${suggestion.tempo}';
+      }
+      if (suggestion.timeSignature != null) {
+        _timeSignature.text = suggestion.timeSignature!.label;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Sugerido: ${suggestion.tempo ?? '—'} BPM · ${suggestion.timeSignature?.label ?? '4/4'}',
         ),
       ),
     );
